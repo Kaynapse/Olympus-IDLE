@@ -1,0 +1,1152 @@
+// ALL tuning numbers live here. Edit, save, reload.
+// Tip: add ?speed=4 to the URL to fast-forward the simulation while tuning.
+const CFG = {
+  W: 540, H: 960, ARENA_H: 576,
+
+  // ===== META: GLORY BUILDS ROME =====
+  rome: {
+    openBoss: 10,                   // Rome opens when this stage's boss falls
+    start: { grain: 10, stone: 0, den: 0 },
+    glory: { stage: 1, bossStep: 10, roar: 1 },   // stages and bosses pay on first clear only; boss n pays n * bossStep
+    doubleAt: [10, 25, 50],         // production buildings double at these levels
+    // cost = cost * grow^level. Every tierEvery levels needs more Glory: +tierGlory, then +2x, +3x...
+    kind: {
+      prod:   { grow: 1.3, tierEvery: 10, tierGlory: 60 },
+      steady: { grow: 1.3, tierEvery: 10, tierGlory: 60 },
+      big:    { grow: 2.5, tierEvery: 2,  tierGlory: 120 },
+    },
+    b: {                            // glory = needed to unlock, prod = per second per level
+      farm:      { kind: 'prod',   name: 'FARM',           glory: 0,   cost: { grain: 10 },             res: 'grain', prod: 0.2 },
+      quarry:    { kind: 'prod',   name: 'QUARRY',         glory: 0,   cost: { grain: 25 },             res: 'stone', prod: 0.15 },
+      mint:      { kind: 'prod',   name: 'MINT',           glory: 45,  cost: { grain: 60, stone: 40 },  res: 'den',   prod: 0.1 },
+      market:    { kind: 'steady', name: 'MARKET',         glory: 70,  cost: { stone: 80 },             gold: 0.05 },
+      baths:     { kind: 'steady', name: 'BATHS',          glory: 110, cost: { grain: 120 },            hp: 0.05 },
+      barracks:  { kind: 'steady', name: 'BARRACKS',       glory: 160, cost: { grain: 150, stone: 100 }, spd: 0.03 },
+      mars:      { kind: 'big',    name: 'TEMPLE OF MARS', glory: 240, cost: { den: 150 },              dmg: 1.25 },   // big ones multiply per level
+      colosseum: { kind: 'big',    name: 'COLOSSEUM',      glory: 520, cost: { stone: 800, den: 300 },  hype: 1.2 },
+      arch:      { kind: 'big',    name: 'TRIUMPHAL ARCH', glory: 850, cost: { den: 1200 },             fame: 1.2 },
+    },
+    look: { growLevels: 5, colorEvery: 2, flagEvery: 3, maxFlags: 4, scale: 0.62,
+            colors: [0x7a5a3a, 0xa07850, 0xb8a890, 0xe4dccb, 0xf0cf6a] },  // wood > brick > stone > marble > gold
+  },
+
+  // ===== THE TRIALS =====
+  // A separate run with one life: stage, gold and hero upgrades start over, Rome stays, warriors and auto-buy wait outside.
+  // Gold is limited because you can't go back. Beat stage `goal` to win.
+  trials: {
+    autoEvery: 0.5, autoShare: 0.5,     // auto-buy spends at most this share of your gold, until every upgrade is automatic
+    push: { speed: 0.25, maxStages: 10, bossS: 25, gold: 0.3 },   // offline push: share of normal pace, stages per absence, longest boss fight, share of gold
+    // enemy tuning: hp, dmg, speed and gold multiply; grow = extra hp per stage; every > 1 = enemies arrive slower; shield = hits to break, whatever the damage
+    t: {
+      string:   { name: 'BROKEN STRING',   at: 30,  goal: 20, rule: 'No attack speed upgrades',      win: 'Auto-buys attack speed', ban: ['spd'],         auto: ['spd'],  hp: 0.65, grow: 1.02, dmg: 1, every: 1, sky: 0x2b2230 },
+      giants:   { name: 'GIANTS ONLY',     at: 40,  goal: 20, rule: 'Every enemy is a purple giant', win: 'Hero pushes while away', only: 'brute',        hp: 0.23, grow: 1.07, dmg: 1.6, every: 1.5, gold: 0.35, sky: 0x2a1f38 },
+      glass:    { name: 'GLASS GLADIATOR', at: 50,  goal: 20, rule: 'No HP or regen upgrades',       win: 'Auto-buys HP and regen', ban: ['hp', 'regen'], auto: ['hp', 'regen'], hp: 0.8, grow: 1.06, dmg: 1.2, every: 1, sky: 0x1f2c34 },
+      stampede: { name: 'STAMPEDE',        at: 65,  goal: 25, rule: 'Everyone runs at you',          win: 'Auto-buys damage',       speed: 1.6,           auto: ['dmg'],  hp: 0.8, grow: 1.05, dmg: 1.8, every: 1, sky: 0x35261a },
+      silent:   { name: 'SILENT CROWD',    at: 80,  goal: 30, rule: 'The crowd never cheers',        win: 'Auto-buys both crits',   silent: true,         auto: ['critC', 'critD'], hp: 0.9, grow: 1.01, dmg: 1.4, every: 1, sky: 0x1c1c22 },
+      shields:  { name: 'SHIELD WALL',     at: 100, goal: 30, rule: 'Shields break by hits, not damage', win: '2 fewer kills per stage', shield: 2, shieldBoss: 10, fewer: 2, hp: 0.82, grow: 1.07, dmg: 1.5, every: 1.4, sky: 0x1e2a30 },
+    },
+  },
+
+  // ===== SIDE WARRIORS =====
+  // Clearing these stages lets you pick 1 of 3. Picking the same one again levels him up.
+  // dps = share of the hero's own damage per second, so they help at every stage without taking over.
+  warriors: {
+    picks: [20, 60, 110, 160], perLevel: 0.6,
+    k: {
+      net:    { name: 'NET FIGHTER',  short: 'NET',    does: 'Throws nets that\nslow 3 enemies',      up: 'Nets hit harder\nand last longer', x: 190, y: 478, color: 0x4fb0a0, every: 4,   dps: 0.06, slowS: 2.5, slowPer: 0.5, slow: 0.35 },
+      shield: { name: 'SHIELD MAN',   short: 'SHIELD', does: 'Blocks 20% of damage\nand bashes',      up: 'Blocks 5% more\nand bashes harder', x: 270, y: 432, color: 0xb0b8c8, every: 1.5, dps: 0.08, block: 0.2, blockPer: 0.05, range: 150 },
+      wolf:   { name: 'BEASTMASTER',  short: 'WOLF',   does: 'His wolf hunts\nenemies down',         up: 'The wolf bites\nmuch harder',      x: 350, y: 478, color: 0xb07840, every: 1.3, dps: 0.15 },
+    },
+  },
+
+  save: { everyS: 5, offlineCapH: 2, offlineRate: 0.25, minAwayS: 20 },   // shorter absences than minAwayS are ignored
+
+  // ===== HOOK: THE CROWD =====
+  hype: {
+    tiers: [25, 50, 75, 100],
+    goldMult: [1, 1.5, 2, 2.5, 3],  // by number of tiers reached
+    streakWindow: 2, streakMin: 3,  // seconds to land the next kill; streak shows from this many
+    streakPer: 0.3, streakMax: 3, // hype per kill = streak * streakPer, up to streakMax
+    crit: 1, critEvery: 0.5,        // crits pay at most once per critEvery s, so a crit build can't fill the bar alone
+    closeZone: 70, close: 6,        // px from the hero to the enemy's edge (red ring)
+    bossFull: 40,                   // hype for 100% of a boss's HP, paid out as you damage it
+    grace: 2, decay: 3,             // seconds without style before decay, then hype/s
+    roarTime: 5, roarSpeed: 1.6, roarDropTo: 50,
+    onDeath: 0,
+  },
+
+  hero: { x: 270, y: 515, r: 22 },
+
+  stage: {
+    kills: 10, killsEvery: 10, killsMax: 20,   // kills to clear a stage: +1 every killsEvery stages. Gold per kill shrinks to match
+    bossEvery: 10,
+    bossDelay: 1.6,         // seconds between the banner and the boss spawning
+    hpGrowth: 1.135,        // enemy HP per stage
+    dmgGrowth: 1.09,        // enemy damage per stage
+    goldGrowth: 1.10,       // gold per kill per stage (below hpGrowth = eventual wall)
+    bossHpMult: 10, bossDmgMult: 3, bossGoldMult: 10,
+    deathDrop: 2,           // stages lost on death
+    spawnInterval: 0.9,     // seconds between spawns at stage 1
+    spawnIntervalDecay: 0.985, // multiplied per stage
+    spawnIntervalMin: 0.45,
+    maxAlive: 14,
+  },
+
+  enemy: { baseHp: 20, baseDmg: 4, baseGold: 3, attackInterval: 1.0 },
+
+  // hp / dmg / gold are multipliers on the stage-scaled base. speed in px/s.
+  types: {
+    walker: { hp: 1,    speed: 55,  dmg: 1,   gold: 1,   r: 14, color: 0xc0503a },
+    runner: { hp: 0.45, speed: 125, dmg: 0.6, gold: 0.8, r: 10, color: 0xe8c547 },
+    brute:  { hp: 7,    speed: 30,  dmg: 2.5, gold: 6,   r: 22, color: 0x7d4fa8 },
+    boss:   { speed: 22, r: 46, color: 0x8a1c1c },
+  },
+
+  // chance of each harder type = clamp((stage - from) * per, 0, max)
+  mix: { runnerFrom: 3, runnerPer: 0.04, runnerMax: 0.35,
+         bruteFrom: 7,  brutePer: 0.012, bruteMax: 0.14 },
+
+  // dmg = multiplier on hero Damage, rate = attacks/s before Attack speed, knock in px
+  weapons: {
+    bow:   { range: 430, dmg: 1,   rate: 2.2, knock: 4 },
+  },
+
+  // cost = cost * costGrowth^level
+  up: {
+    costGrowth: 1.15,
+    dmg:   { cost: 30, base: 10,   mult: 1.12 },
+    spd:   { cost: 40, per: 0.06 },                       // +6% attack rate per level
+    critC: { cost: 50, base: 0.05, per: 0.01, cap: 0.75, grow: 1.25 },
+    critD: { cost: 50, base: 1.5,  per: 0.15 },
+    hp:    { cost: 30, base: 100,  mult: 1.12 },
+    regen: { cost: 40, base: 0.015, per: 0.001, grow: 1.25 },         // share of max HP healed per second
+  },
+
+  feel: {
+    shake: 1,               // 0 = off, 1 = full
+    maxOffset: 10,          // px at full trauma
+    traumaDecay: 1.6,       // per real second
+    critTrauma: 0.12, bossHitTrauma: 0.06, heroHitTrauma: 0.15,
+    bossHitStopMs: 140, hitStopScale: 0.05,
+    flashS: 0.06, arrowMs: 90,
+  },
+};
+
+// ---------- the loop and the juice ----------
+const QS = new URLSearchParams(location.search);
+const SPEED = +QS.get('speed') || 1;
+const FAKE_AWAY = +QS.get('away') || 0;   // ?away=120 pretends you left 120 minutes ago
+const rnd = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const fmt = (n) => {
+  if (n < 1000) return (n < 100 && n % 1) ? n.toFixed(1) : String(Math.round(n));
+  const u = ['K', 'M', 'B', 'T'];
+  let i = -1;
+  while (n >= 1000 && i < u.length - 1) { n /= 1000; i++; }
+  return n.toFixed(n < 10 ? 2 : n < 100 ? 1 : 0) + u[i];
+};
+
+const U = CFG.up;
+const UP = [
+  { k: 'dmg',   name: 'DAMAGE',       val: (l) => U.dmg.base * U.dmg.mult ** l,                        show: fmt },
+  { k: 'spd',   name: 'ATTACK SPEED', val: (l) => 1 + U.spd.per * l,                                   show: (v) => 'x' + v.toFixed(2) },
+  { k: 'critC', name: 'CRIT CHANCE',  val: (l) => Math.min(U.critC.cap, U.critC.base + U.critC.per * l), show: (v) => Math.round(v * 100) + '%' },
+  { k: 'critD', name: 'CRIT DAMAGE',  val: (l) => U.critD.base + U.critD.per * l,                      show: (v) => 'x' + v.toFixed(2) },
+  { k: 'hp',    name: 'MAX HP', val: (l) => U.hp.base * U.hp.mult ** l,                        show: fmt },
+  { k: 'regen', name: 'REGEN',        val: (l) => U.regen.base + U.regen.per * l,                      show: (v) => (v * 100).toFixed(1) + '%/s' },
+];
+const UP_BY = Object.fromEntries(UP.map((u) => [u.k, u]));
+
+// ---------- save ----------
+const KEY = 'odyssey-rome4';
+// ?jump=50 starts from a save my simulator had at that stage. It never touches your real save.
+const JUMPS = {
+  50: {gold: 3284, stage: 50, kills: 0, best: 50, deaths: 26, glory: 185, t: 1476, roars: 40, lv: {dmg: 39, spd: 37, critC: 22, critD: 36, hp: 39, regen: 23}, res: {grain: 564, stone: 225, den: 2582}, b: {farm: 16, quarry: 15, mint: 13, market: 12, baths: 10, barracks: 3, mars: 0, colosseum: 0, arch: 0}},
+  100: {gold: 777799, stage: 100, kills: 0, best: 100, deaths: 29, glory: 625, t: 2351, roars: 85, lv: {dmg: 73, spd: 71, critC: 44, critD: 70, hp: 73, regen: 45}, res: {grain: 178, stone: 779, den: 5538}, b: {farm: 20, quarry: 16, mint: 14, market: 14, baths: 12, barracks: 11, mars: 4, colosseum: 1, arch: 0}},
+  150: {gold: 18879830, stage: 150, kills: 0, best: 150, deaths: 33, glory: 1529, t: 3794, roars: 162, lv: {dmg: 111, spd: 108, critC: 67, critD: 107, hp: 111, regen: 68}, res: {grain: 231, stone: 148, den: 5584}, b: {farm: 23, quarry: 19, mint: 17, market: 17, baths: 16, barracks: 15, mars: 5, colosseum: 3, arch: 3}},
+};
+const JUMP = JUMPS[QS.get('jump')];
+let wiped = !!JUMP;
+const loadSave = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
+const writeSave = (o) => { if (!wiped) try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { /* private mode: play on without saving */ } };
+const wipe = () => { wiped = true; if (!JUMP) try { localStorage.removeItem(KEY); } catch { /* nothing saved */ } location.reload(); };
+
+// two taps, so a stray thumb can't erase progress
+function resetButton(sc) {
+  const bg = sc.add.rectangle(CFG.W - 80, 62, 72, 32, 0x5a2a2a).setOrigin(0).setDepth(30).setInteractive();
+  const t = sc.add.text(CFG.W - 44, 78, 'RESET', { fontFamily: 'Arial', fontStyle: 'bold', fontSize: '13px', color: '#ffd0c8', resolution: 2 }).setOrigin(0.5).setDepth(30);
+  let armed = false;
+  bg.on('pointerdown', () => {
+    if (armed) return wipe();
+    armed = true;
+    t.setText('SURE?');
+    bg.setFillStyle(0xb03030);
+    sc.time.delayedCall(2000, () => { armed = false; t.setText('RESET'); bg.setFillStyle(0x5a2a2a); });
+  });
+}
+
+const R = CFG.rome, BK = Object.keys(R.b);
+const RES = { grain: { name: 'GRAIN', color: '#e8c96a' }, stone: { name: 'STONE', color: '#c4ccd8' }, den: { name: 'DENARII', color: '#f0a860' } };
+
+class Play extends Phaser.Scene {
+  constructor() { super('play'); }
+
+  init() {
+    this.S = {
+      glory: 0, res: { ...R.start }, b: Object.fromEntries(BK.map((k) => [k, 0])), gold: 0, stage: 1, kills: 0, best: 1, deaths: 0, t: 0,
+      lv: { dmg: 0, spd: 0, critC: 0, critD: 0, hp: 0, regen: 0 }, roars: 0,
+      enemies: [], boss: null, bossT: 0, spawnT: 1,
+      cd: 0,
+      hype: 0, tier: 0, roar: 0, hypeIdle: 0, critT: 0, streak: 0, streakT: 0, trial: null, main: null, done: {}, tried: {}, team: { net: 0, shield: 0, wolf: 0 }, run: 0, autoT: 0, hypePulse: 0, tab: 'hero', sel: 'farm',
+      trauma: 0, shakeT: 0, stopUntil: 0, heroFlash: 0,
+      dpsAcc: 0, dps: 0, dpsT: 0, uiT: 0,
+    };
+    const s = JUMP || loadSave(), S = this.S;
+    for (const k of ['gold', 'stage', 'kills', 'best', 'deaths', 'glory', 't', 'roars', 'trial', 'main', 'done', 'tried']) if (s[k] !== undefined) S[k] = s[k];
+    for (const k of ['lv', 'res', 'b', 'team']) Object.assign(S[k], s[k]);
+    this.lastSeen = FAKE_AWAY ? Date.now() - FAKE_AWAY * 60e3 : s.last;
+    this.flying = { grain: 0, stone: 0, den: 0 };   // collected but still in the air: hidden from the counters
+    S.hp = this.stat('hp');
+  }
+
+  saveData() { const { gold, stage, kills, best, deaths, glory, t, roars, lv, res, b, trial, main, done, tried, team } = this.S; return { gold, stage, kills, best, deaths, glory, t, roars, lv, res, b, trial, main, done, tried, team }; }
+
+  stat(k) { return UP_BY[k].val(this.S.lv[k]) * this.metaMul(k); }
+  metaMul(k) {
+    const b = this.S.b;
+    return k === 'dmg' ? R.b.mars.dmg ** b.mars : k === 'hp' ? 1 + R.b.baths.hp * b.baths : k === 'spd' ? 1 + R.b.barracks.spd * b.barracks : 1;
+  }
+  trueBest() { return this.S.main ? this.S.main.best : this.S.best; }   // best of the real run, also during a trial
+  rule() { return CFG.trials.t[this.S.trial] || {}; }
+  banned(k) { return !!this.rule().ban?.includes(k); }
+  won(k) { return k in this.S.done; }
+  autos() { return Object.entries(CFG.trials.t).filter(([k, t]) => t.auto && this.S.done[k]).flatMap(([, t]) => t.auto); }   // done[k] = false means switched off
+  romeOpen() { return this.trueBest() > R.openBoss; }
+  killsNeeded() { const t = CFG.stage; return Math.min(t.killsMax, t.kills + Math.floor(this.S.stage / t.killsEvery)) - ('shields' in this.S.done ? CFG.trials.t.shields.fewer : 0); }
+  cost(k) { return Math.ceil(U[k].cost * (U[k].grow || U.costGrowth) ** this.S.lv[k]); }
+  isBossStage() { return this.S.stage % CFG.stage.bossEvery === 0; }
+  shake(a) { this.S.trauma = Math.min(1, this.S.trauma + a); }
+
+  txt(x, y, s, size, color) {
+    return this.add.text(x, y, s, { fontFamily: 'Arial', fontStyle: 'bold', fontSize: size + 'px', color, resolution: 2 }).setDepth(11);
+  }
+
+  // ---------- build ----------
+  create() {
+    const { W, H, ARENA_H: AH, hero: HC } = CFG;
+    this.ground = this.add.rectangle(0, 0, W, AH, 0x2b2620).setOrigin(0);
+
+    // Everything in the arena lives in this container, so shake moves the arena and not the buttons.
+    this.world = this.add.container(0, 0);
+    this.ring = this.add.circle(HC.x, HC.y, 10).setStrokeStyle(1, 0xffffff, 0.18);
+    this.heroBody = this.add.circle(HC.x, HC.y, HC.r, 0x3f7fd9).setStrokeStyle(3, 0xe6c15a);
+    this.world.add([this.ring, this.add.rectangle(HC.x, HC.y - HC.r - 5, 6, 14, 0xc0392b), this.heroBody]);
+
+    // panel
+    this.add.rectangle(0, AH, W, H - AH, 0x16181d).setOrigin(0).setDepth(10);
+    const bar = (x, y, w, h, color) => {
+      this.add.rectangle(x, y, w, h, 0x000000, 0.6).setOrigin(0).setDepth(11);
+      return this.add.rectangle(x, y, w, h, color).setOrigin(0).setDepth(11);
+    };
+    this.hpFill = bar(20, AH - 18, W - 40, 11, 0x4caf50);
+    this.hpTxt = this.txt(W / 2, AH - 13, '', 11, '#ffffff').setOrigin(0.5);
+    this.bossFill = bar(60, 44, W - 120, 14, 0xd63a2f);
+    this.bossBg = this.children.list[this.children.list.length - 2];
+    this.bossTxt = this.txt(W / 2, 51, 'BOSS', 11, '#ffffff').setOrigin(0.5);
+    this.dbg = this.txt(20, AH - 35, '', 11, '#9aa3b5').setAlpha(0.8);
+
+    this.goldTxt = this.txt(20, AH + 10, '', 24, '#f2c94c');
+    this.stageTxt = this.txt(W - 20, AH + 12, '', 20, '#ffffff').setOrigin(1, 0);
+    this.progFill = bar(0, AH + 46, W, 4, 0xe6c15a);
+
+    const btn = (x, y, w, h, cb) => {
+      const bg = this.add.rectangle(x, y, w, h, 0x2d3340).setOrigin(0).setDepth(11).setStrokeStyle(2, 0x4a5368).setInteractive();
+      bg.on('pointerdown', () => cb(bg));
+      return bg;
+    };
+
+    // upgrades, 2 x 3
+    this.uBtns = UP.map((u, i) => {
+      const x = 12 + (i % 2) * 262, y = AH + 90 + Math.floor(i / 2) * 97;
+      return {
+        u,
+        bg: btn(x, y, 254, 92, (bg) => this.buy(u.k, bg)),
+        name: this.txt(x + 10, y + 8, u.name, 15, '#cfd6e4'),
+        lv: this.txt(x + 244, y + 8, '', 14, '#8b95a8').setOrigin(1, 0),
+        val: this.txt(x + 10, y + 34, '', 18, '#ffffff'),
+        cost: this.txt(x + 244, y + 64, '', 17, '#f2c94c').setOrigin(1, 0),
+      };
+    });
+
+    this.bannerTxt = this.add.text(W / 2, 210, '', { fontFamily: 'Arial', fontStyle: 'bold', fontSize: '30px', color: '#fff', stroke: '#000', strokeThickness: 6, align: 'center', resolution: 2 })
+      .setOrigin(0.5).setDepth(15).setAlpha(0);
+
+    this.allyArt = Object.fromEntries(Object.entries(CFG.warriors.k).map(([k, a]) => {
+      const c = this.add.circle(a.x, a.y, 15, a.color).setStrokeStyle(3, 0xe6c15a), t = this.txt(a.x, a.y + 24, '', 11, '#ffffff').setOrigin(0.5);
+      this.world.add([c, t]);
+      return [k, { c, t }];
+    }));
+    this.allyCd = { net: 1, shield: 1, wolf: 1 };
+    this.buildCrowd();
+    this.buildRome(btn);
+    this.buildTrials(btn);
+    this.tabs = ['hero', 'rome', 'trials'].map((k, i) => {
+      const x = 12 + i * 174, bg = btn(x, AH + 53, 168, 29, () => { if (k === 'hero' || (k === 'rome' ? this.romeOpen() : this.trialsOpen())) this.S.tab = k; this.refresh(); });
+      return { k, bg, label: this.txt(x + 84, AH + 67, k.toUpperCase(), 15, '#ffffff').setOrigin(0.5) };
+    });
+    resetButton(this);
+    this.tweens.timeScale = SPEED;   // arrows and coins must keep up with ?speed
+    this.enterStage();
+    this.applyAway();
+    this.time.addEvent({ delay: CFG.save.everyS * 1000, loop: true, callback: () => this.saveGame() });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.saveGame(); else this.applyAway(); });
+    window.addEventListener('pagehide', () => this.saveGame());
+  }
+
+  refresh() {
+    const S = this.S, boss = this.isBossStage();
+    this.ground.setFillStyle(this.rule().sky || 0x2b2620);
+    this.goldTxt.setText('● ' + fmt(S.gold));
+    this.stageTxt.setText('STAGE ' + S.stage + (boss ? '  BOSS' : '  ' + S.kills + '/' + this.killsNeeded()));
+    this.progFill.scaleX = boss ? 1 : S.kills / this.killsNeeded();
+    this.ring.setRadius(CFG.weapons.bow.range);
+    this.refreshRome();
+    this.refreshTrials();
+    this.drawTeam();
+    const autos = S.trial ? [] : this.autos();
+    for (const b of this.uBtns) {
+      const l = S.lv[b.u.k], cm = this.metaMul(b.u.k), cur = b.u.val(l) * cm, next = b.u.val(l + 1) * cm, maxed = next === cur;
+      const ok = !maxed && S.gold >= this.cost(b.u.k);
+      b.lv.setText((autos.includes(b.u.k) ? 'AUTO  ' : '') + 'Lv ' + l).setColor(autos.includes(b.u.k) ? '#9be08a' : '#8b95a8');
+      b.val.setText(maxed ? b.u.show(cur) + '  MAX' : b.u.show(cur) + ' → ' + b.u.show(next));
+      b.cost.setText(maxed ? '' : '● ' + fmt(this.cost(b.u.k))).setColor(ok ? '#f2c94c' : '#7a6a3a');
+      b.bg.setFillStyle(ok ? 0x34503a : 0x23272f);
+      if (this.banned(b.u.k)) { b.cost.setText('SEALED IN THIS TRIAL').setColor('#ff9a6b'); b.bg.setFillStyle(0x1b1d22); }
+    }
+  }
+
+  buy(k, bg) {
+    const S = this.S, u = UP_BY[k], l = S.lv[k], c = this.cost(k);
+    const maxed = u.val(l + 1) === u.val(l);
+    if (maxed || S.gold < c || this.banned(k)) {
+      bg.setFillStyle(0x7a2a2a);
+    } else {
+      S.gold -= c;
+      S.lv[k]++;
+      if (k === 'hp') S.hp += (u.val(l + 1) - u.val(l)) * this.metaMul('hp');
+      bg.setFillStyle(0x6fdc6f);
+    }
+    this.time.delayedCall(90, () => this.refresh());
+  }
+
+  banner(s, color, size, hold) {
+    const t = this.bannerTxt;
+    this.tweens.killTweensOf(t);
+    t.setText(s).setColor(color).setFontSize(size).setAlpha(1).setScale(0.3);
+    this.tweens.add({ targets: t, scale: 1, duration: 260, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: t, alpha: 0, delay: 260 + hold, duration: 300 });
+  }
+
+  // ---------- stages ----------
+  enterStage() {
+    const S = this.S;
+    if (this.isBossStage()) {
+      S.bossT = CFG.stage.bossDelay;
+      this.banner('BOSS INCOMING', '#ff5a4a', 42, 1100);
+    } else {
+      this.banner('STAGE ' + S.stage, '#ffffff', 30, 350);
+    }
+    this.refresh();
+  }
+
+  nextStage() {
+    const S = this.S, wasOpen = this.romeOpen();
+    if (S.trial && S.stage >= this.rule().goal) return this.endTrial(true);
+    if (S.stage === S.best && !S.trial) this.addGlory(this.isBossStage() ? R.glory.bossStep * S.stage / CFG.stage.bossEvery : R.glory.stage);
+    S.stage++;
+    S.kills = 0;
+    S.best = Math.max(S.best, S.stage);
+    this.enterStage();
+    if (!wasOpen && this.romeOpen()) this.cheer('god', 'ROME OPENS!', CFG.W / 2, 290, 46, '#f2c94c', 1800);
+  }
+
+  die() {
+    const S = this.S;
+    if (S.trial) return this.endTrial(false);
+    S.deaths++;
+    this.clearArena();
+    S.stage = Math.max(1, S.stage - CFG.stage.deathDrop);
+    S.hype = CFG.hype.onDeath; S.roar = 0; S.streak = 0; S.tier = this.hypeTier();
+    S.kills = 0;
+    S.hp = this.stat('hp');
+    this.shake(1);
+    this.enterStage();
+    this.banner('DEFEATED\nback to stage ' + S.stage, '#ff5a4a', 30, 1100);
+  }
+
+  // ---------- enemies ----------
+  spawn(dt) {
+    const S = this.S, st = CFG.stage, m = CFG.mix;
+    if (this.isBossStage()) {
+      if (S.bossT > 0 && (S.bossT -= dt) <= 0) S.boss = this.spawnEnemy('boss');
+      return;
+    }
+    S.spawnT -= dt;
+    if (S.spawnT > 0 || S.enemies.length >= st.maxAlive) return;
+    S.spawnT = Math.max(st.spawnIntervalMin, st.spawnInterval * st.spawnIntervalDecay ** (S.stage - 1)) * (this.rule().every || 1);
+    const pb = clamp((S.stage - m.bruteFrom) * m.brutePer, 0, m.bruteMax);
+    const pr = clamp((S.stage - m.runnerFrom) * m.runnerPer, 0, m.runnerMax);
+    const r = Math.random();
+    this.spawnEnemy(this.rule().only || (r < pb ? 'brute' : r < pb + pr ? 'runner' : 'walker'));
+  }
+
+  spawnEnemy(type) {
+    const S = this.S, st = CFG.stage, t = CFG.types[type], boss = type === 'boss', n = S.stage - 1, m = this.rule();
+    const e = {
+      type, boss, r: t.r, color: t.color, speed: t.speed * (m.speed || 1),
+      x: boss ? CFG.W / 2 : rnd(30, CFG.W - 30), y: -t.r,
+      maxHp: CFG.enemy.baseHp * st.hpGrowth ** n * (boss ? st.bossHpMult : t.hp) * (m.hp || 1) * (m.grow || 1) ** n,
+      dmg: CFG.enemy.baseDmg * st.dmgGrowth ** n * (boss ? st.bossDmgMult : t.dmg) * (m.dmg || 1),
+      gold: CFG.enemy.baseGold * st.goldGrowth ** n * (boss ? st.bossGoldMult : t.gold * st.kills / this.killsNeeded()) * (m.gold || 1),
+      atk: 0.4, kb: 0, flash: 0, dead: false,
+    };
+    e.hp = e.maxHp;
+    e.body = (type === 'walker' || boss)
+      ? this.add.circle(e.x, e.y, e.r, e.color)
+      : this.add.rectangle(e.x, e.y, e.r * 2, e.r * 2, e.color);
+    if (type === 'runner') e.body.setAngle(45);
+    e.body.setStrokeStyle(2, 0x000000, 0.5);
+    e.bar = this.add.rectangle(e.x - e.r, e.y - e.r - 6, e.r * 2, 3, 0x6fdc6f).setOrigin(0, 0.5).setVisible(false);
+    this.world.add([e.body, e.bar]);
+    if (m.shield) { e.shield = e.shieldMax = boss ? m.shieldBoss : m.shield; e.ring = this.add.graphics(); this.world.add(e.ring); this.drawShield(e); }
+    S.enemies.push(e);
+    return e;
+  }
+
+  moveEnemies(dt) {
+    const S = this.S, HC = CFG.hero;
+    for (const e of S.enemies) {
+      if (e.dead) continue;
+      const dx = HC.x - e.x, dy = HC.y - e.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
+      if (e.kb > 1) {
+        e.x -= ux * e.kb * dt;
+        e.y = Math.max(-e.r, e.y - uy * e.kb * dt);
+        e.kb *= Math.exp(-12 * dt);
+      } else if (d > e.r + HC.r + 2) {
+        const v = e.speed * (e.slow > 0 ? CFG.warriors.k.net.slow : 1) * dt;
+        e.x += ux * v;
+        e.y += uy * v;
+      } else if ((e.atk -= dt) <= 0) {
+        e.atk = CFG.enemy.attackInterval;
+        e.body.setScale(1.35);
+        this.hurtHero(e);
+        if (e.dead) continue;
+      }
+      if (e.flash > 0 && (e.flash -= dt) <= 0) e.body.setFillStyle(e.color);
+      e.body.scale += (1 - e.body.scale) * Math.min(1, dt * 12);
+      if (e.slow > 0 && (e.slow -= dt) <= 0) e.body.setStrokeStyle(2, 0x000000, 0.5);
+      e.body.setPosition(e.x, e.y);
+      e.bar.setPosition(e.x - e.r, e.y - e.r - 6);
+      e.ring?.setPosition(e.x, e.y);
+    }
+  }
+
+  hurtHero(e) {
+    const S = this.S, HC = CFG.hero;
+    const sh = CFG.warriors.k.shield, l = S.trial ? 0 : S.team.shield, dmg = e.dmg * (l ? 1 - sh.block - sh.blockPer * (l - 1) : 1);
+    S.hp -= dmg;
+    this.shake(e.boss ? 0.5 : CFG.feel.heroHitTrauma);
+    this.heroBody.setFillStyle(0xff5555);
+    S.heroFlash = 0.08;
+    this.number(HC.x, HC.y - HC.r, '-' + fmt(dmg), false, '#ff6b6b');
+    if (S.hp <= 0) this.die();
+  }
+
+  closest(range) {
+    const HC = CFG.hero;
+    let best = null, bd = Infinity;
+    for (const e of this.S.enemies) {
+      if (e.dead || e.y < 0) continue;
+      const d = Math.hypot(e.x - HC.x, e.y - HC.y) - e.r;
+      if (d <= range && d < bd) { bd = d; best = e; }
+    }
+    return best;
+  }
+
+  // ---------- hero attacks ----------
+  attack(dt) {
+    const S = this.S, w = CFG.weapons.bow;
+    S.cd -= dt;
+    if (S.cd > 0) return;
+    const tgt = this.closest(w.range);
+    if (!tgt) { S.cd = 0; return; }
+    S.cd = 1 / (w.rate * this.stat('spd') * (S.roar > 0 ? CFG.hype.roarSpeed : 1));
+    this.heroBody.setScale(1.2);
+    this.fire_bow(w, tgt, this.stat('dmg') * w.dmg);
+  }
+
+  fire_bow(w, t, dmg) {
+    const HC = CFG.hero;
+    const ar = this.add.rectangle(HC.x, HC.y, 20, 3, 0xf5e6b8).setRotation(Math.atan2(t.y - HC.y, t.x - HC.x));
+    this.world.add(ar);
+    this.tweens.add({
+      targets: ar, x: t.x, y: t.y, duration: CFG.feel.arrowMs,
+      onComplete: () => { ar.destroy(); this.hit(t, dmg, w.knock); },
+    });
+  }
+
+  // ---------- damage + juice ----------
+  hit(e, base, knock, noCrit, color) {
+    if (e.dead) return;
+    const S = this.S, F = CFG.feel;
+    if (e.shield > 0) {
+      e.shield--;
+      this.drawShield(e);
+      this.number(e.x, e.y - e.r, e.shield ? 'clank' : 'BROKEN', !e.shield, '#9fd0ff');
+      if (!e.shield) this.burst(e.x, e.y, 0x9fd0ff, 12, 1.2);
+      return;
+    }
+    const crit = !noCrit && Math.random() < this.stat('critC');
+    const d = base * (crit ? this.stat('critD') : 1) * rnd(0.9, 1.1);
+    if (e.boss) this.addHype(CFG.hype.bossFull * Math.min(d, e.hp) / e.maxHp);
+    if (crit && S.t >= S.critT) { S.critT = S.t + CFG.hype.critEvery; this.addHype(CFG.hype.crit); }
+    e.hp -= d;
+    S.dpsAcc += d;
+    e.body.setFillStyle(0xffffff);
+    e.flash = F.flashS;
+    if (!e.boss && e.type !== 'brute') e.kb = Math.max(e.kb, knock * 10);   // heavy enemies can't be pushed out of range
+    e.bar.setVisible(!e.boss).scaleX = Math.max(0, e.hp / e.maxHp);
+    this.number(e.x, e.y - e.r, fmt(d) + (crit ? '!' : ''), crit, color);
+    if (crit) this.shake(F.critTrauma);
+    if (e.boss) this.shake(F.bossHitTrauma);
+    if (e.hp <= 0) this.kill(e);
+  }
+
+  kill(e) {
+    const S = this.S;
+    e.dead = true;
+    e.ring?.destroy();
+    e.body.destroy();
+    e.bar.destroy();
+    this.burst(e.x, e.y, e.color, e.boss ? 34 : 8, e.boss ? 2.2 : 1);
+    this.styleKill(e);
+    const n = e.boss ? 10 : 1;
+    for (let i = 0; i < n; i++) this.coin(e.x + rnd(-e.r, e.r), e.y + rnd(-e.r, e.r), e.gold * this.hypeMult(S.tier) * (1 + R.b.market.gold * S.b.market) / n, i * 45);
+    if (e.boss) {
+      S.boss = null;
+      S.stopUntil = performance.now() + CFG.feel.bossHitStopMs;
+      this.shake(1);
+      this.nextStage();
+    } else if (!this.isBossStage() && ++S.kills >= this.killsNeeded()) {
+      this.nextStage();
+    } else {
+      this.refresh();
+    }
+  }
+
+  // shortcut: a new Text per number, fine at prototype hit rates; pool them if phones stutter.
+  number(x, y, s, crit, color) {
+    const dur = crit ? 800 : 550;
+    const t = this.add.text(x + rnd(-10, 10), y, s, {
+      fontFamily: 'Arial', fontStyle: 'bold', fontSize: (crit ? 28 : 15) + 'px',
+      color: color || (crit ? '#ffb020' : '#ffffff'), stroke: '#000', strokeThickness: 3,
+    }).setOrigin(0.5).setDepth(14);
+    this.tweens.add({ targets: t, y: y - (crit ? 60 : 34), duration: dur, ease: 'Quad.easeOut' });
+    this.tweens.add({ targets: t, alpha: 0, delay: dur * 0.5, duration: dur * 0.5, onComplete: () => t.destroy() });
+    if (crit) {
+      t.setScale(0.4);
+      this.tweens.add({ targets: t, scale: 1, duration: 220, ease: 'Back.easeOut' });
+    }
+  }
+
+  burst(x, y, color, n, scale) {
+    for (let i = 0; i < n; i++) {
+      const s = rnd(3, 7) * scale, a = rnd(0, Math.PI * 2), dist = rnd(20, 60) * scale;
+      const p = this.add.rectangle(x, y, s, s, i % 3 ? color : 0xffffff);
+      this.world.add(p);
+      this.tweens.add({
+        targets: p, x: x + Math.cos(a) * dist, y: y + Math.sin(a) * dist, alpha: 0, angle: rnd(-180, 180),
+        duration: rnd(300, 600), ease: 'Quad.easeOut', onComplete: () => p.destroy(),
+      });
+    }
+  }
+
+  coin(x, y, amount, delay) {
+    const run = this.S.run;
+    const c = this.add.circle(x, y, 5, 0xf2c94c).setStrokeStyle(1, 0x8a6d1a).setDepth(20);
+    this.tweens.add({
+      targets: c, x: 30, y: CFG.ARENA_H + 24, delay, duration: 480, ease: 'Cubic.easeIn',
+      onComplete: () => {
+        c.destroy();
+        if (run !== this.S.run) return;   // a coin from the other run
+        this.S.gold += amount;
+        this.goldTxt.setScale(1.25);
+        this.refresh();
+      },
+    });
+  }
+
+  // ---------- hook: the crowd ----------
+  buildCrowd() {
+    const { W, ARENA_H: AH, hero: HC, hype: H } = CFG;
+    this.roarGlow = this.add.rectangle(0, 0, W, AH, 0xffb020).setOrigin(0).setDepth(1).setAlpha(0);
+    this.world.addAt(this.add.circle(HC.x, HC.y, H.closeZone, 0xff5a4a, 0.07).setStrokeStyle(2, 0xff5a4a, 0.4), 0);
+    this.heads = [];
+    for (let i = 0; i < 36; i++) this.heads.push(this.add.circle(8 + i * 15, 13, 6, 0x5a4a3a).setDepth(11));
+    this.add.rectangle(10, 29, W - 20, 20, 0x14100c).setOrigin(0, 0.5).setDepth(11).setStrokeStyle(2, 0xe6c15a);
+    this.hypeFill = this.add.rectangle(12, 29, W - 24, 16, 0xffffff).setOrigin(0, 0.5).setDepth(11);
+    for (const t of H.tiers.slice(0, -1)) this.add.rectangle(12 + (W - 24) * t / 100, 29, 2, 16, 0xe6c15a).setDepth(11);
+    this.hypeTxt = this.txt(W / 2, 29, '', 13, '#ffffff').setOrigin(0.5).setStroke('#000', 4);
+    this.cheers = {};
+  }
+
+  hypeMult(tier) {
+    const g = CFG.hype.goldMult, top = g[g.length - 1];
+    return +(1 + (g[tier] - 1) * (top * R.b.colosseum.hype ** this.S.b.colosseum - 1) / (top - 1)).toFixed(2);
+  }
+
+  hypeTier() { return CFG.hype.tiers.filter((t) => this.S.hype >= t).length; }
+
+  addHype(n) {
+    const S = this.S, H = CFG.hype;
+    S.hypeIdle = 0;
+    if (S.roar > 0 || this.rule().silent) return;
+    S.hype = Math.min(100, S.hype + n);
+    S.hypePulse = Math.min(1, S.hypePulse + n / 10);
+    const tier = this.hypeTier(), up = tier > S.tier;
+    S.tier = tier;
+    if (S.hype >= 100) {
+      S.roar = H.roarTime;
+      S.roars++;
+      if (!S.trial) this.addGlory(R.glory.roar);
+      this.shake(0.8);
+      this.cheer('roar', 'THE CROWD ROARS!', CFG.W / 2, 290, 46, '#ffb020', 1300);
+    } else if (up) {
+      this.cheer('tier', 'CROWD ' + H.tiers[tier - 1] + '!  GOLD x' + this.hypeMult(tier), CFG.W / 2, 100, 26, '#f2c94c', 800);
+    }
+  }
+
+  styleKill(e) {
+    const S = this.S, H = CFG.hype, HC = CFG.hero;
+    S.streak++;
+    S.streakT = H.streakWindow;
+    if (S.streak >= H.streakMin) {
+      this.addHype(Math.min(H.streakMax, S.streak * H.streakPer));
+      this.cheer('streak', 'STREAK x' + S.streak, CFG.W / 2, 145, Math.min(40, 24 + S.streak / 2), '#ff8a3d', 600);
+    }
+    if (Math.hypot(e.x - HC.x, e.y - HC.y) - e.r <= H.closeZone) {
+      this.addHype(H.close);
+      this.cheer('close', 'CLOSE CALL!', HC.x, HC.y - 95, 22, '#ff6b6b', 300);
+    }
+  }
+
+  // one reusable text per kind, so a 5-kill swing doesn't stack five labels
+  cheer(kind, s, x, y, size, color, hold) {
+    const t = this.cheers[kind] || (this.cheers[kind] = this.txt(x, y, '', size, color).setOrigin(0.5).setDepth(15).setStroke('#000', 6).setAlign('center'));
+    this.tweens.killTweensOf(t);
+    t.setText(s).setFontSize(size).setAlpha(1).setScale(0.4);
+    this.tweens.add({ targets: t, scale: 1, duration: 200, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: t, alpha: 0, delay: 200 + hold, duration: 250 });
+  }
+
+  crowdTick(dt, rdt) {
+    const S = this.S, H = CFG.hype;
+    if (this.isBossStage()) S.streakT = H.streakWindow * 2;   // a boss fight pauses the streak
+    else if ((S.streakT -= dt) <= 0) S.streak = 0;
+    if (S.roar > 0) {
+      if ((S.roar -= dt) <= 0) S.hype = H.roarDropTo;
+    } else if ((S.hypeIdle += dt) > H.grace) {
+      S.hype = Math.max(0, S.hype - H.decay * dt);
+    }
+    S.tier = this.hypeTier();
+    const roar = S.roar > 0, f = S.hype / 100;
+    S.hypePulse = Math.max(0, S.hypePulse - rdt * 4);
+    this.hypeFill.setFillStyle([0x8a6f4a, 0xb8862f, 0xe0a030, 0xf08a28, 0xff5a2a][S.tier]);
+    this.hypeFill.setScale(f, 1 + S.hypePulse * 0.6 + (roar ? 0.2 * Math.abs(Math.sin(S.shakeT / 4)) : 0));
+    this.hypeTxt.setText((roar ? 'ROAR!  ATTACK SPEED x' + H.roarSpeed : 'CROWD ' + Math.floor(S.hype)) + '   GOLD x' + this.hypeMult(S.tier))
+      .setScale(1 + S.hypePulse * 0.25);
+    this.roarGlow.setAlpha(roar ? 0.1 + 0.04 * Math.sin(S.shakeT / 4) : 0);
+    this.heads.forEach((h, i) => {
+      const on = (i + 0.5) / this.heads.length <= f;
+      h.setFillStyle(on ? [0xe8b88a, 0xc98a5a, 0xf0d0a8][i % 3] : 0x5a4a3a);
+      h.y = 13 - (on ? (roar ? 9 : 2 + 4 * f) * Math.abs(Math.sin(S.shakeT / 5 + i * 1.7)) : 0);
+    });
+  }
+
+  showTab() {
+    const hero = this.S.tab === 'hero';
+    for (const b of this.uBtns) for (const o of [b.bg, b.name, b.lv, b.val, b.cost]) o.setVisible(hero);
+    for (const t of this.tabs) t.bg.setFillStyle(this.S.tab === t.k ? 0x8a6a2a : 0x2d3340);
+  }
+
+  saveGame() {
+    this.lastSeen = Date.now();
+    writeSave({ ...this.saveData(), last: this.lastSeen });
+  }
+
+  applyAway() {
+    const s = Math.min(CFG.save.offlineCapH * 3600, (Date.now() - this.lastSeen) / 1000);
+    if (!(s >= CFG.save.minAwayS)) return;   // also covers a first visit (NaN) and a clock set backwards
+    this.away(s);
+    this.saveGame();
+  }
+
+  // ---------- meta: Rome ----------
+  made(k, l) { return R.b[k].prod * l * 2 ** R.doubleAt.filter((x) => l >= x).length; }
+  rates() { return Object.fromEntries(['farm', 'quarry', 'mint'].map((k) => [R.b[k].res, this.made(k, this.S.b[k])])); }
+  produce(s) { const r = this.rates(); for (const k in r) this.S.res[k] += r[k] * s; return r; }
+  gloryNeed(k) { const K = R.kind[R.b[k].kind], t = Math.floor(this.S.b[k] / K.tierEvery); return R.b[k].glory + K.tierGlory * t * (t + 1) / 2; }
+  bCost(k) { return Object.entries(R.b[k].cost).map(([r, c]) => [r, Math.ceil(c * R.kind[R.b[k].kind].grow ** this.S.b[k])]); }
+  canBuild(k) { return this.romeOpen() && this.S.glory >= this.gloryNeed(k) && this.bCost(k).every(([r, c]) => this.S.res[r] >= c); }
+
+  addGlory(n) {
+    const S = this.S, was = BK.filter((k) => S.glory >= this.gloryNeed(k));
+    n *= R.b.arch.fame ** S.b.arch;
+    S.glory += n;
+    this.gloryTxt.setScale(1.5);
+    this.tweens.add({ targets: this.gloryTxt, scale: 1, duration: 300, ease: 'Back.easeOut' });
+    this.number(430, CFG.ARENA_H - 30, '+' + fmt(+n.toFixed(1)) + ' GLORY', true, '#ff9a6b');
+    const now = BK.find((k) => S.glory >= this.gloryNeed(k) && !was.includes(k));
+    if (now && this.romeOpen()) this.cheer('unlock', R.b[now].name + (S.b[now] ? ': NEW TIER' : ' UNLOCKED'), CFG.W / 2, 350, 28, '#ff9a6b', 1400);
+  }
+
+  buildRome(btn) {
+    const { W, ARENA_H: AH } = CFG;
+    this.gloryTxt = this.txt(W / 2 - 30, AH + 24, '', 18, '#ff9a6b').setOrigin(0.5);
+    this.resTxt = Object.keys(RES).map((k, i) => ({
+      k, amount: this.txt(20 + i * 174, AH + 84, '', 16, RES[k].color), rate: this.txt(20 + i * 174, AH + 102, '', 11, '#9aa3b5'),
+    }));
+    this.bCards = BK.map((k, i) => {
+      const x = 12 + (i % 3) * 174, y = AH + 117 + Math.floor(i / 3) * 58;
+      const c = {
+        k,
+        bg: btn(x, y, 168, 54, () => { this.S.sel = k; this.refresh(); }),
+        ground: this.add.rectangle(x + 4, y + 47, 54, 4, 0x4a4030).setOrigin(0).setDepth(11),
+        g: this.add.graphics().setPosition(x + 31, y + 48).setDepth(11).setScale(R.look.scale),
+        name: this.txt(x + 64, y + 4, R.b[k].name.replace(' ', '\n').replace('TEMPLE\nOF', 'TEMPLE OF\n').replace('\n ', '\n'), 12, '#f0cf6a'),
+        lv: this.txt(x + 64, y + 36, '', 12, '#8b95a8'),
+      };
+      c.all = [c.bg, c.ground, c.g, c.name, c.lv];
+      return c;
+    });
+    // the selected building, with one big button
+    const y = AH + 293;
+    this.det = {
+      name: this.txt(16, y + 4, '', 16, '#f0cf6a'), text: this.txt(16, y + 28, '', 14, '#ffffff').setLineSpacing(4),
+      bg: btn(336, y, 192, 84, () => this.build(this.S.sel, this.det.bg)),
+      go: this.txt(432, y + 22, '', 20, '#ffffff').setOrigin(0.5), cost: this.txt(432, y + 56, '', 14, '#f2c94c').setOrigin(0.5).setAlign('center'),
+    };
+    for (const k of BK) this.drawBuilding(k);
+  }
+
+  // two plain lines: what it does now, what the next level gives
+  bText(k) {
+    const b = R.b[k], l = this.S.b[k];
+    const two = (pre, f, post = '') => pre + f(l || 1) + post + (l ? '\nNext level: ' + f(l + 1) : '');
+    if (b.prod) return two('Makes ', (n) => fmt(+this.made(k, n).toFixed(2)), ' ' + RES[b.res].name.toLowerCase() + ' a second') + (l && R.doubleAt.includes(l + 1) ? '  DOUBLES!' : '');
+    const pct = (per) => (n) => '+' + Math.round(per * n * 100) + '%', mul = (m, from = 1) => (n) => 'x' + (from * m ** n).toFixed(2);
+    if (b.gold) return two('Gold from kills ', pct(b.gold));
+    if (b.hp) return two('Hero max HP ', pct(b.hp));
+    if (b.spd) return two('Hero attack speed ', pct(b.spd));
+    if (b.dmg) return two('Hero damage ', mul(b.dmg));
+    if (b.hype) return two('Gold when the crowd is full ', mul(b.hype, CFG.hype.goldMult.at(-1)));
+    return two('All Glory you earn ', mul(b.fame));
+  }
+
+  refreshRome() {
+    const S = this.S, on = S.tab === 'rome', r = this.rates();
+    this.showTab();
+    this.gloryTxt.setText('GLORY ' + fmt(Math.floor(S.glory)));
+    for (const t of this.resTxt) {
+      const n = Math.max(0, S.res[t.k] - this.flying[t.k]);
+      t.amount.setVisible(on).setText(RES[t.k].name + ' ' + (n < 1000 ? Math.floor(n) : fmt(n)));
+      t.rate.setVisible(on).setText('+' + fmt(+r[t.k].toFixed(1)) + ' / s');
+    }
+    let any = false;
+    for (const c of this.bCards) {
+      const l = S.b[c.k], need = this.gloryNeed(c.k), locked = S.glory < need, can = this.canBuild(c.k);
+      any = any || can;
+      for (const o of c.all) o.setVisible(on);
+      c.lv.setText(locked ? fmt(need) + ' GLORY' : l ? 'Lv ' + l : 'NEW').setColor(locked ? '#ff9a6b' : '#cfd6e4');
+      c.bg.setFillStyle(locked ? 0x1b1d22 : can ? 0x34503a : 0x23272f).setStrokeStyle(S.sel === c.k ? 3 : 2, S.sel === c.k ? 0xf0cf6a : 0x4a5368);
+      c.g.setAlpha(locked && !l ? 0.4 : 1);
+    }
+    const d = this.det, k = S.sel, l = S.b[k], need = this.gloryNeed(k), locked = S.glory < need, can = this.canBuild(k);
+    for (const o of Object.values(d)) o.setVisible(on);
+    d.name.setText(R.b[k].name + (l ? '  Lv ' + l : ''));
+    d.text.setText(this.bText(k));
+    d.go.setText(locked ? 'LOCKED' : l ? 'UPGRADE' : 'BUILD').setColor(can ? '#ffffff' : '#8b95a8');
+    d.cost.setText(locked ? 'Needs ' + fmt(need) + ' Glory\nYou have ' + fmt(Math.floor(S.glory)) : this.bCost(k).map(([r, n]) => fmt(n) + ' ' + RES[r].name.toLowerCase()).join('\n'))
+      .setColor(locked ? '#ff9a6b' : can ? '#f2c94c' : '#b09a5a');
+    d.bg.setFillStyle(locked ? 0x1b1d22 : can ? 0x3f7a48 : 0x23272f);
+    const open = this.romeOpen();
+    this.tabs[1].label.setText(!open ? 'ROME: stage ' + R.openBoss : any && !on ? 'ROME  ●' : 'ROME')
+      .setColor(!open ? '#8b95a8' : any && !on ? '#f2c94c' : '#ffffff');
+  }
+
+  build(k, bg) {
+    const S = this.S, c = this.bCards.find((x) => x.k === k);
+    if (!this.canBuild(k)) {
+      bg.setFillStyle(0x7a2a2a);
+    } else {
+      for (const [r, n] of this.bCost(k)) S.res[r] -= n;
+      S.b[k]++;
+      if (R.b[k].prod && R.doubleAt.includes(S.b[k])) this.cheer('double', R.b[k].name + ' DOUBLED!', CFG.W / 2, 290, 40, '#f2c94c', 1300);
+      bg.setFillStyle(0x6fdc6f);
+      this.drawBuilding(k);
+      this.tweens.killTweensOf(c.g);
+      c.g.setScale(1.35 * R.look.scale, 0.5 * R.look.scale);
+      this.tweens.add({ targets: c.g, scaleX: R.look.scale, scaleY: R.look.scale, duration: 380, ease: 'Back.easeOut' });
+      for (let i = 0; i < 10; i++) {
+        const d = this.add.circle(c.g.x + rnd(-22, 22), c.g.y, rnd(3, 6), 0xc8b890, 0.8).setDepth(12);
+        this.tweens.add({ targets: d, x: d.x + rnd(-20, 20), y: d.y - rnd(8, 34), alpha: 0, duration: rnd(300, 600), ease: 'Quad.easeOut', onComplete: () => d.destroy() });
+      }
+      this.saveGame();
+    }
+    this.time.delayedCall(90, () => this.refresh());
+  }
+
+  // Origin is the middle of the ground line. Size approaches a cap; colour and flags keep stepping.
+  drawBuilding(k) {
+    const n = this.S.b[k], K = R.look, g = this.bCards.find((c) => c.k === k).g;
+    g.clear();
+    if (!n) { g.lineStyle(2, 0x8a7a5a, 0.8).strokeRect(-28, -26, 56, 26); return; }
+    const s = 1 - Math.exp(-n / K.growLevels), w = 28 + 46 * s, h = 14 + 28 * s, dark = 0x1e1810;
+    const color = K.colors[Math.min(K.colors.length - 1, Math.floor((n - 1) / K.colorEvery))];
+    const accent = { farm: 0x8fbf4a, quarry: 0x9ab0c8, mint: 0xf2c94c, mars: 0xd0453a, colosseum: 0xff9a3d, market: 0x4fb0a0, baths: 0x6fb7ff, barracks: 0xb04a7a, arch: 0xffe08a }[k];
+    const flags = Math.min(K.maxFlags, 1 + Math.floor((n - 1) / K.flagEvery));
+    for (let i = 0; i < flags; i++) {
+      const x = (i - (flags - 1) / 2) * 15;
+      g.fillStyle(0xcfc0a0).fillRect(x - 1, -h - 24, 2, 24);
+      g.fillStyle(accent).fillTriangle(x + 1, -h - 24, x + 10, -h - 20, x + 1, -h - 16);
+    }
+    g.fillStyle(color);
+    if (k === 'farm') {
+      g.fillRect(-w / 2, -h, w * 0.5, h).fillTriangle(-w / 2 - 3, -h, 3, -h, -w / 4, -h - 9);
+      for (let i = 0; i < 4; i++) g.fillStyle(i % 2 ? accent : 0xd8b84a).fillRect(3 + i * w / 8, -h * 0.5, w / 8 - 1, h * 0.5);
+    } else if (k === 'quarry') {
+      const rows = 2 + Math.min(3, Math.floor(n / 2)), bh = h / rows;
+      for (let r = 0; r < rows; r++) for (let i = 0; i < rows - r; i++) g.fillRect(-w / 2 + (r / 2 + i) * w / rows, -bh * (r + 1), w / rows - 2, bh - 2);
+    } else if (k === 'mint') {
+      g.fillRect(-w / 2, -h, w, h).fillRect(-w / 2 - 3, -h - 4, w + 6, 5);
+      g.fillStyle(dark).fillCircle(0, -h / 2, h * 0.36);
+      g.fillStyle(accent).fillCircle(0, -h / 2, h * 0.28);
+    } else if (k === 'mars') {
+      g.fillRect(-w / 2, -4, w, 4).fillRect(-w / 2, -h, w, 4).fillTriangle(-w / 2 - 3, -h, w / 2 + 3, -h, 0, -h - 10);
+      const cols = 2 + Math.min(3, Math.floor(n / 2));
+      for (let i = 0; i < cols; i++) g.fillRect(-w / 2 + 3 + i * (w - 11) / (cols - 1), -h, 5, h);
+    } else if (k === 'market') {
+      g.fillRect(-w / 2, -h, 3, h).fillRect(w / 2 - 3, -h, 3, h).fillRect(-w / 2, -h * 0.35, w, h * 0.35);
+      for (let i = 0; i < 6; i++) g.fillStyle(i % 2 ? 0xf5ead0 : accent).fillRect(-w / 2 - 3 + i * (w + 6) / 6, -h - 4, (w + 6) / 6, 10);
+    } else if (k === 'baths') {
+      g.fillRect(-w / 2, -h * 0.6, w, h * 0.6).fillCircle(0, -h * 0.6, h * 0.42);
+      g.fillStyle(accent).fillRect(-w / 2 + 5, -h * 0.3, w - 10, h * 0.3);
+    } else if (k === 'barracks') {
+      g.fillRect(-w / 2, -h * 0.7, w, h * 0.7).fillTriangle(-w / 2 - 4, -h * 0.7, w / 2 + 4, -h * 0.7, 0, -h - 4);
+      const shields = 2 + Math.min(3, Math.floor(n / 2));
+      for (let i = 0; i < shields; i++) g.fillStyle(accent).fillCircle(-w / 2 + (i + 0.5) * w / shields, -h * 0.35, 4);
+    } else if (k === 'arch') {
+      g.fillRect(-w / 2, -h - 4, w, h + 4);
+      g.fillStyle(accent).fillRect(-w / 2 - 3, -h - 6, w + 6, 5);
+      g.fillStyle(dark).fillRect(-w * 0.2, -h * 0.45, w * 0.4, h * 0.45).fillCircle(0, -h * 0.45, w * 0.2);
+    } else {
+      const floors = n > 2 ? 2 : 1, arches = 2 + Math.min(3, Math.floor(n / 2)), fh = h / floors, aw = w / arches;
+      g.fillRect(-w / 2, -h, w, h);
+      g.fillStyle(dark);
+      for (let f = 0; f < floors; f++) for (let i = 0; i < arches; i++) {
+        const ax = -w / 2 + (i + 0.5) * aw, r = aw * 0.3;
+        g.fillRect(ax - r, -fh * f - fh * 0.5, r * 2, fh * 0.5).fillCircle(ax, -fh * f - fh * 0.5, r);
+      }
+    }
+  }
+
+  away(s) {
+    const { W, H } = CFG, r = this.produce(s * CFG.save.offlineRate), full = s >= CFG.save.offlineCapH * 3600, push = this.pushAway(s);
+    this.refresh();
+    const got = Object.keys(r).filter((k) => r[k] > 0);
+    if ((!got.length && !push) || this.paused) return;
+    this.paused = true;
+    const gain = Object.fromEntries(got.map((k) => [k, r[k] * s * CFG.save.offlineRate])), n = this.affordable();
+    const row = (y, t, size, color) => this.txt(W / 2, y, t, size, color).setOrigin(0.5).setDepth(42);
+    const o = [
+      this.add.rectangle(0, 0, W, H, 0x000000, 0.75).setOrigin(0).setDepth(40).setInteractive(),
+      this.add.rectangle(W / 2, 440, 450, 420, 0x26211a).setDepth(41).setStrokeStyle(4, 0xe6c15a),
+      row(275, 'WHILE YOU WERE AWAY', 28, '#e6c15a'),
+      row(312, 'Rome worked for ' + (s < 60 ? Math.round(s) + ' seconds' : Math.round(s / 60) + ' minutes') + (full ? ' (stores full)' : ''), 17, '#cfd6e4'),
+      ...(push ? [row(486, 'Hero reached STAGE ' + this.S.stage + '  +' + fmt(push.gold) + ' gold', 19, '#f2c94c')] : []),
+      row(518, n ? 'Enough for ' + n + (n > 1 ? ' upgrades!' : ' upgrade!') : 'Saving up for the next upgrade', 19, '#9be08a'),
+      ...got.map((k, i) => row(368 + i * 42, '+' + fmt(Math.floor(gain[k])) + ' ' + RES[k].name, 28, RES[k].color)),
+    ];
+    const b = this.add.rectangle(W / 2, 580, 340, 76, 0xa8741c).setDepth(41).setStrokeStyle(3, 0xe6c15a).setInteractive();
+    o.push(b, row(580, 'COLLECT', 28, '#ffffff'));
+    b.on('pointerdown', () => {
+      this.paused = false;
+      this.S.tab = 'rome';
+      for (const x of o) x.destroy();
+      this.payout(gain);
+    });
+  }
+
+  // how many buildings the stores can pay for right now, lowest level first
+  affordable() {
+    const S = this.S, { res, b } = S;
+    S.res = { ...res }; S.b = { ...b };
+    let n = 0, k;
+    while (n < 99 && (k = BK.filter((x) => this.canBuild(x)).sort((x, y) => S.b[x] - S.b[y])[0])) {
+      for (const [r, c] of this.bCost(k)) S.res[r] -= c;
+      S.b[k]++; n++;
+    }
+    S.res = res; S.b = b;
+    return n;
+  }
+
+  // The loot is already saved. This only shows it landing, then the crowd greets you with a free ROAR.
+  payout(gain) {
+    const keys = Object.keys(gain), N = 12;
+    for (const k of keys) this.flying[k] = gain[k];
+    this.refresh();
+    keys.forEach((k, i) => {
+      const t = this.resTxt.find((x) => x.k === k);
+      for (let j = 0; j < N; j++) {
+        const c = this.add.circle(CFG.W / 2, 368 + i * 42, 9, Phaser.Display.Color.HexStringToColor(RES[k].color).color).setStrokeStyle(2, 0x3a2a10).setDepth(43);
+        this.tweens.chain({ targets: c, tweens: [
+          { x: CFG.W / 2 + rnd(-190, 190), y: 368 + i * 42 + rnd(-70, 70), duration: 280, ease: 'Quad.easeOut' },
+          { x: t.amount.x + 50, y: t.amount.y + 8, delay: i * 350 + j * 45, duration: 380, ease: 'Cubic.easeIn', onComplete: () => {
+            c.destroy();
+            this.flying[k] -= gain[k] / N;
+            this.refreshRome();
+            this.tweens.killTweensOf(t.amount);
+            t.amount.setScale(1.3);
+            this.tweens.add({ targets: t.amount, scale: 1, duration: 160, ease: 'Back.easeOut' });
+          } },
+        ] });
+      }
+    });
+    this.time.delayedCall(280 + (keys.length - 1) * 350 + N * 45 + 400, () => {
+      for (const k of keys) this.flying[k] = 0;
+      const S = this.S;
+      S.hype = 100; S.roar = CFG.hype.roarTime; S.tier = this.hypeTier();   // no Glory, so reopening can't farm it
+      this.shake(0.8);
+      this.cheer('roar', 'ROME WELCOMES YOU!', CFG.W / 2, 290, 42, '#ffb020', 1500);
+      this.refresh();
+    });
+  }
+
+  // ---------- the trials ----------
+  trialsOpen() { return this.trueBest() > CFG.trials.t.string.at; }
+  clearArena() {
+    for (const e of this.S.enemies) { if (!e.dead) { e.dead = true; e.ring?.destroy(); e.body.destroy(); e.bar.destroy(); } }
+    this.S.boss = null;
+  }
+  startTrial(k) {
+    const S = this.S, { gold, stage, kills, best, deaths, lv } = S;
+    S.main = { gold, stage, kills, best, deaths, lv };
+    this.switchRun(k, { gold: 0, stage: 1, kills: 0, best: 1, deaths: 0, lv: Object.fromEntries(UP.map((u) => [u.k, 0])) });
+    this.cheer('trial', CFG.trials.t[k].name, CFG.W / 2, 290, 42, '#c9a0ff', 1500);
+  }
+  endTrial(win) {
+    const S = this.S, k = S.trial, t = CFG.trials.t[k], main = S.main, at = S.stage;
+    S.main = null;
+    S.tried[k] = Math.max(S.tried[k] || 0, at);
+    if (win) S.done[k] = true;
+    this.switchRun(null, main);
+    this.cheer(win ? 'trialWon' : 'trialLost', win ? 'TRIAL WON!\n' + t.win : 'TRIAL FAILED\nstage ' + at + ' of ' + t.goal, CFG.W / 2, 290, win ? 34 : 38, win ? '#9be08a' : '#ff9a6b', 2200);
+  }
+  switchRun(k, run) {
+    const S = this.S;
+    this.clearArena();
+    Object.assign(S, run, { trial: k, run: S.run + 1, hype: 0, roar: 0, streak: 0, tab: 'hero', spawnT: 1 });
+    S.tier = this.hypeTier();
+    S.hp = this.stat('hp');
+    this.enterStage();
+    this.saveGame();
+  }
+  autoBuy(dt) {
+    const S = this.S, T = CFG.trials;
+    if (S.trial || (S.autoT -= dt) > 0) return;   // in a trial, spending the gold is the puzzle
+    S.autoT = T.autoEvery;
+    const a = this.autos().filter((k) => !this.banned(k)), share = a.length >= UP.length ? 1 : T.autoShare;
+    for (let i = 0; i < 5; i++) {
+      const k = a.filter((x) => UP_BY[x].val(S.lv[x] + 1) !== UP_BY[x].val(S.lv[x])).sort((x, y) => this.cost(x) - this.cost(y))[0];
+      if (!k || this.cost(k) > S.gold * share) break;
+      S.gold -= this.cost(k);
+      S.lv[k]++;
+    }
+    if (a.length) this.refresh();
+  }
+  // shortcut: estimates each stage from damage and health instead of replaying the fights; replace if offline results feel wrong
+  pushAway(s) {
+    const S = this.S, P = CFG.trials.push, st = CFG.stage;
+    if (!S.done.giants || S.trial) return null;
+    let t = s * P.speed, gold = 0;
+    const from = S.stage;
+    while (t > 0) {
+      const n = S.stage - 1, boss = this.isBossStage(), kills = this.killsNeeded(), hp = CFG.enemy.baseHp * st.hpGrowth ** n;
+      const dps = this.heroDps();
+      const need = hp * (boss ? st.bossHpMult : 1.5 * kills) / dps, time = boss ? need + 6 : Math.max(need, kills * Math.max(st.spawnIntervalMin, st.spawnInterval * st.spawnIntervalDecay ** n)) + 4;
+      const stuck = S.stage - from >= P.maxStages || (boss && need > P.bossS);
+      t -= time;
+      const g = CFG.enemy.baseGold * st.goldGrowth ** n * (boss ? st.bossGoldMult : st.kills) * (1 + R.b.market.gold * S.b.market) * P.gold;
+      S.gold += g; gold += g;
+      S.autoT = 0; this.autoBuy(0);
+      if (stuck) { if (boss) S.stage--; continue; }   // can't go on: keep earning gold
+      if (S.stage === S.best) S.glory += (boss ? R.glory.bossStep * S.stage / st.bossEvery : R.glory.stage) * R.b.arch.fame ** S.b.arch;
+      S.stage++; S.kills = 0; S.best = Math.max(S.best, S.stage);
+    }
+    this.clearArena();
+    S.hp = this.stat('hp');
+    this.enterStage();
+    return { gold };
+  }
+  buildTrials(btn) {
+    const { W, ARENA_H: AH } = CFG;
+    this.trialTxt = this.txt(20, 64, '', 14, '#c9a0ff').setStroke('#000', 4);
+    this.armed = null;
+    this.tCards = Object.entries(CFG.trials.t).map(([k, t], i) => {
+      const x = 12 + (i % 2) * 262, y = AH + 90 + Math.floor(i / 2) * 97;
+      const c = { k, t, bg: btn(x, y, 254, 92, () => this.tapTrial(k)), name: this.txt(x + 10, y + 7, t.name, 15, '#c9a0ff'), rule: this.txt(x + 10, y + 28, t.rule, 13, '#ffffff'),
+        win: this.txt(x + 10, y + 47, t.win, 13, '#9be08a'), st: this.txt(x + 10, y + 69, '', 13, '#f2c94c') };
+      c.best = this.txt(x + 244, y + 8, '', 12, '#b0b8c8').setOrigin(1, 0);
+      c.all = [c.bg, c.name, c.rule, c.win, c.st, c.best];
+      return c;
+    });
+  }
+  // two taps to start or leave; one tap switches a won automation on and off
+  tapTrial(k) {
+    const S = this.S, t = CFG.trials.t[k];
+    if (this.won(k)) { if (t.auto) S.done[k] = !S.done[k]; }
+    else if ((S.trial && S.trial !== k) || this.trueBest() <= t.at) return;
+    else if (this.armed !== k) { this.armed = k; this.time.delayedCall(2500, () => { this.armed = null; this.refresh(); }); }
+    else { this.armed = null; return S.trial ? this.endTrial(false) : this.startTrial(k); }
+    this.refresh();
+  }
+  refreshTrials() {
+    const S = this.S, on = S.tab === 'trials', open = this.trialsOpen();
+    this.trialTxt.setText(S.trial ? this.rule().name + ': beat stage ' + this.rule().goal + ', one life' : '');
+    let any = false;
+    for (const c of this.tCards) {
+      const won = this.won(c.k), here = S.trial === c.k, locked = this.trueBest() <= c.t.at, ready = !won && !locked && !S.trial;
+      any = any || ready;
+      for (const o of c.all) o.setVisible(on);
+      c.best.setText(!won && S.tried[c.k] ? 'best ' + S.tried[c.k] + '/' + c.t.goal : '');
+      c.st.setText(won ? (c.t.auto ? (S.done[c.k] ? 'WON: ON (tap to switch off)' : 'WON: OFF (tap to switch on)') : 'WON') : locked ? 'Opens after stage ' + c.t.at
+        : this.armed === c.k ? (here ? 'TAP AGAIN TO GIVE UP' : 'TAP AGAIN TO START') : here ? 'ONE LIFE: tap to give up' : S.trial ? 'Finish the other trial first' : 'TAP TO START: beat stage ' + c.t.goal)
+        .setColor(won ? '#9be08a' : locked || (S.trial && !here) ? '#8b95a8' : '#f2c94c');
+      c.bg.setFillStyle(here ? 0x4a3a80 : won ? 0x24382a : ready ? 0x3a3358 : 0x1b1d22);
+    }
+    this.tabs[2].label.setText(!open ? 'TRIALS: stage ' + CFG.trials.t.string.at : any && !on ? 'TRIALS  ●' : 'TRIALS').setColor(!open ? '#8b95a8' : any && !on ? '#f2c94c' : '#ffffff').setFontSize(open ? 15 : 13);
+  }
+
+  // ---------- side warriors ----------
+  heroDps() { return this.stat('dmg') * CFG.weapons.bow.rate * this.stat('spd') * (1 + this.stat('critC') * (this.stat('critD') - 1)); }
+  picksLeft() { const n = this.S.team; return CFG.warriors.picks.filter((x) => this.trueBest() > x).length - n.net - n.shield - n.wolf; }
+  drawTeam() {
+    const S = this.S;
+    for (const k in this.allyArt) { const l = S.trial ? 0 : S.team[k], o = this.allyArt[k]; o.c.setVisible(l > 0); o.t.setVisible(l > 0).setText(CFG.warriors.k[k].short + ' ' + l); }
+  }
+  offerWarrior() {
+    const S = this.S, W = CFG.W, o = [], t = (x, y, s, size, c) => { const r = this.txt(x, y, s, size, c).setOrigin(0.5).setDepth(32).setAlign('center'); o.push(r); return r; };
+    this.paused = true;
+    o.push(this.add.rectangle(0, 0, W, CFG.H, 0x000000, 0.7).setOrigin(0).setDepth(30).setInteractive());
+    t(W / 2, 150, 'A WARRIOR JOINS YOU', 32, '#f2c94c'); t(W / 2, 190, 'Choose who fights in front of you', 17, '#ffffff');
+    Object.entries(CFG.warriors.k).forEach(([k, a], i) => {
+      const x = 96 + i * 174, l = S.team[k];
+      const bg = this.add.rectangle(x, 350, 164, 250, 0x2d3340).setDepth(31).setStrokeStyle(3, a.color).setInteractive();
+      o.push(bg, this.add.circle(x, 280, 26, a.color).setStrokeStyle(4, 0xe6c15a).setDepth(32));
+      t(x, 330, a.name, 16, '#f0cf6a'); t(x, 378, l ? a.up : a.does, 13, '#ffffff'); t(x, 440, l ? 'LEVEL ' + (l + 1) : 'NEW', 17, '#9be08a');
+      bg.on('pointerdown', () => {
+        S.team[k]++;
+        for (const q of o) q.destroy();
+        this.paused = false;
+        this.cheer('joined', a.short + (l ? ' LEVEL ' + (l + 1) + '!' : ' JOINS YOU!'), W / 2, 290, 40, '#9be08a', 1300);
+        this.refresh();
+        this.saveGame();
+      });
+    });
+  }
+  teamTick(dt) {
+    const S = this.S, W = CFG.warriors;
+    if (S.trial) return;
+    for (const [k, a] of Object.entries(W.k)) {
+      const l = S.team[k];
+      if (!l || (this.allyCd[k] -= dt) > 0) continue;
+      const dist = (e) => Math.hypot(e.x - a.x, e.y - a.y) - e.r;
+      const near = S.enemies.filter((e) => !e.dead && e.y > 0 && dist(e) < (a.range || 1e4)).sort((p, q) => dist(p) - dist(q)).slice(0, k === 'net' ? 3 : 1);
+      if (!near.length) continue;
+      this.allyCd[k] = a.every;
+      const d = this.heroDps() * a.dps * a.every * (1 + W.perLevel * (l - 1)) / near.length;
+      for (const e of near) {
+        if (k === 'net') { e.slow = a.slowS + a.slowPer * (l - 1); e.body.setStrokeStyle(4, 0x8ff0e0); }
+        const p = k === 'net' ? this.add.circle(a.x, a.y, 14).setStrokeStyle(3, 0x8ff0e0) : this.add.circle(a.x, a.y, k === 'wolf' ? 9 : 12, a.color);
+        this.world.add(p);
+        this.tweens.add({ targets: p, x: e.x, y: e.y, duration: 140, yoyo: k !== 'net', onComplete: () => p.destroy() });
+        this.hit(e, d, k === 'shield' ? 22 : 4, true, '#c8f0a0');
+      }
+    }
+  }
+  drawShield(e) {
+    const g = e.ring.clear(), n = e.shieldMax, gap = 0.12, a = Math.PI * 2 / n;
+    for (let i = 0; i < e.shield; i++) g.lineStyle(5, 0x9fd0ff, 1).beginPath().arc(0, 0, e.r + 7, i * a + gap, (i + 1) * a - gap).strokePath();
+  }
+
+  // ---------- frame ----------
+  step(dt) {
+    const S = this.S;
+    S.t += dt;
+    this.spawn(dt);
+    this.moveEnemies(dt);
+    this.attack(dt);
+    this.produce(dt);
+    this.autoBuy(dt);
+    this.teamTick(dt);
+    S.enemies = S.enemies.filter((e) => !e.dead);
+    const maxHp = this.stat('hp');
+    S.hp = Math.min(maxHp, S.hp + maxHp * this.stat('regen') * dt);
+  }
+
+  update(_time, delta) {
+    const S = this.S, F = CFG.feel;
+    const rdt = Math.min(delta, 50) / 1000;
+
+    // shake and UI pops run on real time, so they keep moving through hit-stop
+    S.trauma = Math.max(0, S.trauma - F.traumaDecay * rdt);
+    const sh = S.trauma * S.trauma * F.shake;
+    S.shakeT += rdt * 30;
+    this.world.setPosition(F.maxOffset * sh * Math.sin(S.shakeT * 1.7), F.maxOffset * sh * Math.sin(S.shakeT * 2.3));
+    this.heroBody.scale += (1 - this.heroBody.scale) * Math.min(1, rdt * 14);
+    this.goldTxt.scale += (1 - this.goldTxt.scale) * Math.min(1, rdt * 12);
+    if (S.heroFlash > 0 && (S.heroFlash -= rdt) <= 0) this.heroBody.setFillStyle(0x3f7fd9);
+
+    if (!this.paused && !S.trial && this.picksLeft() > 0) this.offerWarrior();
+    const dt = rdt * SPEED * (performance.now() < S.stopUntil ? F.hitStopScale : 1) * (this.paused ? 0 : 1);
+    for (let n = Math.ceil(dt / 0.05), i = 0; i < n; i++) this.step(dt / n);
+    this.crowdTick(dt, rdt);
+
+    const maxHp = this.stat('hp');
+    this.hpFill.scaleX = clamp(S.hp / maxHp, 0, 1);
+    const b = S.boss;
+    this.bossFill.setVisible(!!b); this.bossBg.setVisible(!!b); this.bossTxt.setVisible(!!b);
+    if (b) this.bossFill.scaleX = clamp(b.hp / b.maxHp, 0, 1);
+
+    // debug HUD: the numbers being judged
+    S.dpsT += dt;
+    if (S.dpsT >= 1) { S.dps = S.dps * 0.5 + (S.dpsAcc / S.dpsT) * 0.5; S.dpsAcc = 0; S.dpsT = 0; }
+    if ((S.uiT -= rdt) <= 0) {
+      S.uiT = 0.25;
+      this.refreshRome();
+      this.hpTxt.setText(fmt(Math.max(0, Math.ceil(S.hp))) + ' / ' + fmt(Math.round(maxHp)));
+      const m = Math.floor(S.t / 60), s = String(Math.floor(S.t % 60)).padStart(2, '0');
+      this.dbg.setText(`${m}:${s}  dps ${fmt(Math.round(S.dps))}  best ${S.best}  deaths ${S.deaths}  roars ${S.roars}` + (SPEED !== 1 ? `  x${SPEED}` : ''));
+    }
+  }
+}
+
+new Phaser.Game({
+  type: Phaser.AUTO,
+  parent: 'game',
+  width: CFG.W,
+  height: CFG.H,
+  backgroundColor: '#000000',
+  scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+  scene: [Play],
+});
