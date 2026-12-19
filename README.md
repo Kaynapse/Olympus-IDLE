@@ -1,4 +1,4 @@
-# Odyssey Idle
+# Olympus Idle
 
 Idle arena defence prototype ("Rome 4"). Plain JavaScript and Phaser 4.3.0 from a CDN, with no build step.
 
