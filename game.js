@@ -38,13 +38,16 @@ const CFG = {
   trials: {
     autoEvery: 0.5, autoShare: 0.5,     // auto-buy spends at most this share of your gold, until every upgrade is automatic
     push: { speed: 0.25, maxStages: 10, bossS: 25, gold: 0.3 },   // offline push: share of normal pace, stages per absence, longest boss fight, share of gold
+    // hearts = any hit costs one heart, whatever the damage, then pushes everyone back and keeps you safe for heartSafe s
+    // drain = crowd bar starts at crowdStart and loses this much a second, + drainPer per stage. Zero loses the trial
+    heartSafe: 1.5, heartPush: 1800, crowdStart: 60,
     // enemy tuning: hp, dmg, speed and gold multiply; grow = extra hp per stage; every > 1 = enemies arrive slower; shield = hits to break, whatever the damage
     t: {
       string:   { name: 'BROKEN STRING',   at: 30,  goal: 20, rule: 'No attack speed upgrades',      win: 'Auto-buys attack speed', ban: ['spd'],         auto: ['spd'],  hp: 0.65, grow: 1.02, dmg: 1, every: 1, sky: 0x2b2230 },
       giants:   { name: 'GIANTS ONLY',     at: 40,  goal: 20, rule: 'Every enemy is a purple giant', win: 'Hero pushes while away', only: 'brute',        hp: 0.23, grow: 1.07, dmg: 1.6, every: 1.5, gold: 0.35, sky: 0x2a1f38 },
-      glass:    { name: 'GLASS GLADIATOR', at: 50,  goal: 20, rule: 'No HP or regen upgrades',       win: 'Auto-buys HP and regen', ban: ['hp', 'regen'], auto: ['hp', 'regen'], hp: 0.8, grow: 1.06, dmg: 1.2, every: 1, sky: 0x1f2c34 },
+      glass:    { name: 'GLASS GLADIATOR', at: 50,  goal: 20, rule: 'Three hearts, any hit costs one', hearts: 3, win: 'Auto-buys HP and regen', ban: ['hp', 'regen'], auto: ['hp', 'regen'], hp: 0.7, grow: 1.06, dmg: 1.2, every: 1, sky: 0x1f2c34 },
       stampede: { name: 'STAMPEDE',        at: 65,  goal: 25, rule: 'Everyone runs at you',          win: 'Auto-buys damage',       speed: 1.6,           auto: ['dmg'],  hp: 0.8, grow: 1.05, dmg: 1.8, every: 1, sky: 0x35261a },
-      silent:   { name: 'SILENT CROWD',    at: 80,  goal: 30, rule: 'The crowd never cheers',        win: 'Auto-buys both crits',   silent: true,         auto: ['critC', 'critD'], hp: 0.9, grow: 1.01, dmg: 1.4, every: 1, sky: 0x1c1c22 },
+      silent:   { name: 'SILENT CROWD',    at: 80,  goal: 30, rule: 'Lose if the crowd bar hits zero', win: 'Auto-buys both crits',  drain: 2, drainPer: 0.08,         auto: ['critC', 'critD'], hp: 0.9, grow: 1.04, dmg: 1.4, every: 1, sky: 0x1c1c22 },
       shields:  { name: 'SHIELD WALL',     at: 100, goal: 30, rule: 'Shields break by hits, not damage', win: '2 fewer kills per stage', shield: 2, shieldBoss: 10, fewer: 2, hp: 0.82, grow: 1.07, dmg: 1.5, every: 1.4, sky: 0x1e2a30 },
     },
   },
@@ -185,7 +188,7 @@ class Play extends Phaser.Scene {
       lv: { dmg: 0, spd: 0, critC: 0, critD: 0, hp: 0, regen: 0 }, roars: 0,
       enemies: [], boss: null, bossT: 0, spawnT: 1,
       cd: 0,
-      hype: 0, tier: 0, roar: 0, hypeIdle: 0, critT: 0, streak: 0, streakT: 0, trial: null, main: null, done: {}, tried: {}, team: { net: 0, shield: 0, wolf: 0 }, tips: {}, stats: false, run: 0, autoT: 0, hypePulse: 0, tab: 'hero', sel: 'farm',
+      hype: 0, tier: 0, roar: 0, hypeIdle: 0, critT: 0, streak: 0, streakT: 0, trial: null, main: null, done: {}, tried: {}, team: { net: 0, shield: 0, wolf: 0 }, tips: {}, stats: false, hearts: 0, safeT: 0, run: 0, autoT: 0, hypePulse: 0, tab: 'hero', sel: 'farm',
       trauma: 0, shakeT: 0, stopUntil: 0, heroFlash: 0,
       dpsAcc: 0, dps: 0, dpsT: 0, uiT: 0,
     };
@@ -194,10 +197,12 @@ class Play extends Phaser.Scene {
     for (const k of ['lv', 'res', 'b', 'team']) Object.assign(S[k], s[k]);
     this.lastSeen = FAKE_AWAY ? Date.now() - FAKE_AWAY * 60e3 : s.last;
     this.flying = { grain: 0, stone: 0, den: 0 };   // collected but still in the air: hidden from the counters
+    if (this.rule().hearts) S.hearts = s.hearts || this.rule().hearts;
+    if (this.rule().drain) S.hype = s.hype || CFG.trials.crowdStart;
     S.hp = this.stat('hp');
   }
 
-  saveData() { const { gold, stage, kills, best, deaths, glory, t, roars, lv, res, b, trial, main, done, tried, team, tips, stats } = this.S; return { gold, stage, kills, best, deaths, glory, t, roars, lv, res, b, trial, main, done, tried, team, tips, stats }; }
+  saveData() { const { gold, stage, kills, best, deaths, glory, t, roars, lv, res, b, trial, main, done, tried, team, tips, stats, hearts, hype } = this.S; return { gold, stage, kills, best, deaths, glory, t, roars, lv, res, b, trial, main, done, tried, team, tips, stats, hearts, hype }; }
 
   stat(k) { return UP_BY[k].val(this.S.lv[k]) * this.metaMul(k); }
   metaMul(k) {
@@ -513,6 +518,7 @@ class Play extends Phaser.Scene {
 
   hurtHero(e) {
     const S = this.S, HC = CFG.hero;
+    if (this.rule().hearts) return this.loseHeart(e);
     const sh = CFG.warriors.k.shield, l = S.trial ? 0 : S.team.shield, dmg = e.dmg * (l ? 1 - sh.block - sh.blockPer * (l - 1) : 1);
     S.hp -= dmg;
     this.shake(e.boss ? 0.5 : CFG.feel.heroHitTrauma);
@@ -520,6 +526,19 @@ class Play extends Phaser.Scene {
     S.heroFlash = 0.08;
     this.dmgNumber(this.heroNum || (this.heroNum = {}), HC.x, HC.y - HC.r, dmg, false, '#ff6b6b', '-');
     if (S.hp <= 0) this.die(e);
+  }
+
+  loseHeart(e) {
+    const S = this.S, HC = CFG.hero, T = CFG.trials;
+    if (S.t < S.safeT) return;
+    S.safeT = S.t + T.heartSafe;
+    S.hearts--;
+    this.shake(0.8);
+    this.heroBody.setFillStyle(0xff5555);
+    S.heroFlash = 0.08;
+    this.number(HC.x, HC.y - HC.r, 'HEART LOST', true, '#ff6b6b');
+    if (S.hearts <= 0) return this.die(e);
+    for (const x of S.enemies) if (!x.dead) x.kb = T.heartPush;
   }
 
   closest(range) {
@@ -681,12 +700,13 @@ class Play extends Phaser.Scene {
   addHype(n) {
     const S = this.S, H = CFG.hype;
     S.hypeIdle = 0;
-    if (S.roar > 0 || this.rule().silent) return;
+    if (S.roar > 0) return;
     S.hype = Math.min(100, S.hype + n);
     this.tip('crowd', 'Kill fast to excite the CROWD.\nA fuller bar pays more gold.');
     S.hypePulse = Math.min(1, S.hypePulse + n / 10);
     const tier = this.hypeTier(), up = tier > S.tier;
     S.tier = tier;
+    if (this.rule().drain) return;   // no roars or cheers there, the bar is your life
     if (S.hype >= 100) {
       S.roar = H.roarTime;
       S.roars++;
@@ -727,7 +747,7 @@ class Play extends Phaser.Scene {
     else if ((S.streakT -= dt) <= 0) S.streak = 0;
     if (S.roar > 0) {
       if ((S.roar -= dt) <= 0) S.hype = H.roarDropTo;
-    } else if ((S.hypeIdle += dt) > H.grace) {
+    } else if (!this.rule().drain && (S.hypeIdle += dt) > H.grace) {
       S.hype = Math.max(0, S.hype - H.decay * dt);
     }
     S.tier = this.hypeTier();
@@ -735,7 +755,9 @@ class Play extends Phaser.Scene {
     S.hypePulse = Math.max(0, S.hypePulse - rdt * 4);
     this.hypeFill.setFillStyle([0x8a6f4a, 0xb8862f, 0xe0a030, 0xf08a28, 0xff5a2a][S.tier]);
     this.hypeFill.setScale(f, 1 + S.hypePulse * 0.6 + (roar ? 0.2 * Math.abs(Math.sin(S.shakeT / 4)) : 0));
-    this.hypeTxt.setText((roar ? 'ROAR!  ATTACK SPEED x' + H.roarSpeed : 'CROWD ' + Math.floor(S.hype)) + '   GOLD x' + this.hypeMult(S.tier))
+    const losing = this.rule().drain && S.hype < 30;
+    if (losing) this.hypeFill.setFillStyle(Math.sin(S.shakeT / 4) > 0 ? 0xff3030 : 0x8a1c1c);
+    this.hypeTxt.setText((losing ? 'LOSING THEM! ' + Math.ceil(S.hype) : roar ? 'ROAR!  ATTACK SPEED x' + H.roarSpeed : 'CROWD ' + Math.floor(S.hype)) + '   GOLD x' + this.hypeMult(S.tier))
       .setScale(1 + S.hypePulse * 0.25);
     this.streakTxt.setText(S.streak >= H.streakMin ? 'STREAK ' + S.streak : '');
     this.roarGlow.setAlpha(roar ? 0.1 + 0.04 * Math.sin(S.shakeT / 4) : 0);
@@ -1025,12 +1047,12 @@ class Play extends Phaser.Scene {
     S.tried[k] = Math.max(S.tried[k] || 0, at);
     if (win) S.done[k] = true;
     this.switchRun(null, main);
-    this.cheer(win ? 'trialWon' : 'trialLost', win ? 'TRIAL WON!\n' + t.win : 'TRIAL FAILED\nstage ' + at + ' of ' + t.goal + (why ? '\n' + why : ''), CFG.W / 2, 290, win ? 34 : 26, win ? '#9be08a' : '#ff9a6b', win ? 2200 : 3500);
+    this.cheer(win ? 'trialWon' : 'trialLost', win ? 'TRIAL WON!\n' + t.win : 'TRIAL FAILED\nstage ' + at + ' of ' + t.goal + (why ? '\n' + why : ''), CFG.W / 2, 340, win ? 34 : 26, win ? '#9be08a' : '#ff9a6b', win ? 2200 : 3500);
   }
   switchRun(k, run) {
     const S = this.S;
     this.clearArena();
-    Object.assign(S, run, { trial: k, run: S.run + 1, hype: 0, roar: 0, streak: 0, tab: 'hero', spawnT: 1 });
+    Object.assign(S, run, { trial: k, run: S.run + 1, hype: CFG.trials.t[k]?.drain ? CFG.trials.crowdStart : 0, hearts: CFG.trials.t[k]?.hearts || 0, safeT: 0, roar: 0, streak: 0, tab: 'hero', spawnT: 1 });
     S.tier = this.hypeTier();
     S.hp = this.stat('hp');
     this.enterStage();
@@ -1097,7 +1119,7 @@ class Play extends Phaser.Scene {
   }
   refreshTrials() {
     const S = this.S, on = S.tab === 'trials', open = this.trialsOpen();
-    this.trialTxt.setText(S.trial ? this.rule().name + ': beat stage ' + this.rule().goal + ', one life' : '');
+    this.trialTxt.setText(S.trial ? this.rule().name + ': beat stage ' + this.rule().goal + (this.rule().hearts ? ', three hearts' : ', one life') : '');
     let any = false;
     for (const c of this.tCards) {
       const won = this.won(c.k), here = S.trial === c.k, locked = this.trueBest() <= c.t.at, ready = !won && !locked && !S.trial;
@@ -1105,7 +1127,7 @@ class Play extends Phaser.Scene {
       for (const o of c.all) o.setVisible(on);
       c.best.setText(!won && S.tried[c.k] ? 'best ' + S.tried[c.k] + '/' + c.t.goal : '');
       c.st.setText(won ? (c.t.auto ? (S.done[c.k] ? 'WON: ON (tap to switch off)' : 'WON: OFF (tap to switch on)') : 'WON') : locked ? 'Opens after stage ' + c.t.at
-        : this.armed === c.k ? (here ? 'TAP AGAIN TO GIVE UP' : 'TAP AGAIN TO START') : here ? 'ONE LIFE: tap to give up' : S.trial ? 'Finish the other trial first' : 'TAP TO START: beat stage ' + c.t.goal)
+        : this.armed === c.k ? (here ? 'TAP AGAIN TO GIVE UP' : 'TAP AGAIN TO START') : here ? 'IN PROGRESS: tap to give up' : S.trial ? 'Finish the other trial first' : 'TAP TO START: beat stage ' + c.t.goal)
         .setColor(won ? '#9be08a' : locked || (S.trial && !here) ? '#8b95a8' : '#f2c94c');
       c.bg.setFillStyle(here ? 0x4a3a80 : won ? 0x24382a : ready ? 0x3a3358 : 0x1b1d22);
     }
@@ -1177,6 +1199,8 @@ class Play extends Phaser.Scene {
     S.enemies = S.enemies.filter((e) => !e.dead);
     const maxHp = this.stat('hp');
     S.hp = Math.min(maxHp, S.hp + maxHp * this.stat('regen') * dt);
+    const r = this.rule();
+    if (r.drain && (S.hype -= (r.drain + r.drainPer * (S.stage - 1)) * dt) <= 0) this.endTrial(false, 'The crowd got bored\nKill faster or closer to you');
   }
 
   update(_time, delta) {
@@ -1199,7 +1223,8 @@ class Play extends Phaser.Scene {
     this.crowdTick(dt, rdt);
 
     const maxHp = this.stat('hp');
-    this.hpFill.scaleX = clamp(S.hp / maxHp, 0, 1);
+    const hearts = this.rule().hearts;
+    this.hpFill.scaleX = hearts ? S.hearts / hearts : clamp(S.hp / maxHp, 0, 1);
     const b = S.boss;
     this.bossFill.setVisible(!!b); this.bossBg.setVisible(!!b); this.bossTxt.setVisible(!!b);
     if (b) this.bossFill.scaleX = clamp(b.hp / b.maxHp, 0, 1);
@@ -1210,7 +1235,7 @@ class Play extends Phaser.Scene {
     if ((S.uiT -= rdt) <= 0) {
       S.uiT = 0.25;
       this.refreshRome();
-      this.hpTxt.setText(fmt(Math.max(0, Math.ceil(S.hp))) + ' / ' + fmt(Math.round(maxHp)));
+      this.hpTxt.setText(hearts ? '♥ '.repeat(S.hearts).trim() : fmt(Math.max(0, Math.ceil(S.hp))) + ' / ' + fmt(Math.round(maxHp)));
       const m = Math.floor(S.t / 60), s = String(Math.floor(S.t % 60)).padStart(2, '0');
       this.dbg.setVisible(S.stats).setText(`${m}:${s}  dps ${fmt(Math.round(S.dps))}  best ${S.best}  deaths ${S.deaths}  roars ${S.roars}` + (SPEED !== 1 ? `  x${SPEED}` : ''));
     }

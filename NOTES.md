@@ -79,3 +79,7 @@ RESULT:     provisional: simulated and run by script only; needs your playtest.
 Round 6 feedback, 2026-12-20: deaths are fine, they only cost a few stages. Streak pop-ups were far too big and frequent (now a small label in the crowd bar). Rome must keep scaling, but not uncontrollably at first; it scales much harder once more systems exist. Each trial should feel unique and special (ideas proposed, none chosen).
 
 UI pass, 2026-12-20: panel grows on tall phones, hold to buy, MENU button with settings and test tools, merged damage numbers, defeat reasons, one-time tips. No balance changes.
+
+Unique trials, 2026-12-20: GLASS GLADIATOR now has three hearts (any hit costs one, HP and regen stay sealed); SILENT CROWD has a crowd bar that drains and loses the trial at zero. Tuned by simulator, needs a playtest. Ideas not built yet: Broken String piercing arrows, Giants one at a time with a gold-or-heal choice, Stampede waves with breaks, Shield Wall carriers protecting those behind.
+
+Open ideas from the user, 2026-12-20 (undecided): bosses are walking bullet sponges with no real risk, maybe faster or more dangerous; enemies with dynamic movement; arrows that can miss instead of always hitting.

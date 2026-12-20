@@ -28,7 +28,7 @@ Play.prototype.crowdTick = function (dt) {
   if (this.isBossStage()) S.streakT = H.streakWindow * 2;
   else if ((S.streakT -= dt) <= 0) S.streak = 0;
   if (S.roar > 0) { if ((S.roar -= dt) <= 0) S.hype = H.roarDropTo; }
-  else if ((S.hypeIdle += dt) > H.grace) S.hype = Math.max(0, S.hype - H.decay * dt);
+  else if (!this.rule().drain && (S.hypeIdle += dt) > H.grace) S.hype = Math.max(0, S.hype - H.decay * dt);
   S.tier = this.hypeTier();
 };
 
