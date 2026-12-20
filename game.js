@@ -83,9 +83,9 @@ const CFG = {
   hero: { x: 270, y: 515, r: 22 },
 
   // ===== BOSS CHARGE =====
-  // The boss stops and flashes for `windup` s, then dashes in for a hit worth `dmg` normal boss hits and bounces back.
-  // Dealing `stagger` of its max HP during the windup cancels the charge.
-  boss: { first: 3, every: 6, windup: 1.1, dashSpeed: 520, dmg: 3, stagger: 0.08, recoil: 2400 },
+  // Each time its HP falls to one of the `at` shares, the boss can't be hurt: it flashes for `windup` s,
+  // dashes in for a hit worth `dmg` normal boss hits, bounces back, and can be hurt again. No amount of damage skips a charge.
+  boss: { at: [0.7, 0.35], windup: 1, dashSpeed: 520, dmg: 6, recoil: 2400 },
 
   stage: {
     kills: 10, killsEvery: 10, killsMax: 20,   // kills to clear a stage: +1 every killsEvery stages. Gold per kill shrinks to match
@@ -478,7 +478,7 @@ class Play extends Phaser.Scene {
       maxHp: CFG.enemy.baseHp * st.hpGrowth ** n * (boss ? st.bossHpMult : t.hp) * (m.hp || 1) * (m.grow || 1) ** n,
       dmg: CFG.enemy.baseDmg * st.dmgGrowth ** n * (boss ? st.bossDmgMult : t.dmg) * (m.dmg || 1),
       gold: CFG.enemy.baseGold * st.goldGrowth ** n * (boss ? st.bossGoldMult : t.gold * st.kills / this.killsNeeded()) * (m.gold || 1),
-      atk: 0.4, kb: 0, flash: 0, dead: false, chT: CFG.boss.first, wind: 0, dash: false,
+      atk: 0.4, kb: 0, flash: 0, dead: false, gates: boss && !m.hearts ? [...CFG.boss.at] : [],   // with hearts, two sure hits per boss would be unwinnable immune: false, wind: 0, dash: false,
     };
     e.hp = e.maxHp;
     e.body = (type === 'walker' || boss)
@@ -501,27 +501,19 @@ class Play extends Phaser.Scene {
       const B = CFG.boss;
       if (e.wind > 0) {
         e.body.setFillStyle(Math.sin(S.shakeT * 1.5) > 0 ? 0xffe08a : e.color);
-        if (e.windHp - e.hp >= e.maxHp * B.stagger) {
-          e.wind = 0; e.chT = B.every; e.kb = B.recoil / 2;
-          e.body.setFillStyle(e.color);
-          this.cheer('charge', 'STAGGERED!', CFG.W / 2, 150, 30, '#9be08a', 700);
-        } else if ((e.wind -= dt) <= 0) { e.dash = true; e.body.setFillStyle(e.color); }
+        if ((e.wind -= dt) <= 0) { e.dash = true; e.body.setFillStyle(e.color); }
       } else if (e.kb > 1) {
         e.x -= ux * e.kb * dt;
         e.y = Math.max(-e.r, e.y - uy * e.kb * dt);
         e.kb *= Math.exp(-12 * dt);
-      } else if (d > e.r + HC.r + 2 && e.boss && !e.dash && e.y > e.r && (e.chT -= dt) <= 0) {
-        e.wind = B.windup; e.windHp = e.hp;
-        this.cheer('charge', 'CHARGE!', CFG.W / 2, 150, 30, '#ffe08a', 700);
-        this.tip('charge', 'A flashing boss is about to charge.\nHurt it enough and it staggers.');
       } else if (d > e.r + HC.r + 2) {
         const v = (e.dash ? B.dashSpeed : e.speed) * (e.slow > 0 ? CFG.warriors.k.net.slow : 1) * dt;
         e.x += ux * v;
         e.y += uy * v;
       } else if (e.dash) {
-        e.dash = false; e.chT = B.every; e.kb = B.recoil; e.atk = CFG.enemy.attackInterval;
+        e.dash = false; e.immune = false; e.kb = B.recoil; e.body.setStrokeStyle(2, 0x000000, 0.5); e.atk = CFG.enemy.attackInterval;
         e.body.setScale(1.5);
-        this.hurtHero(e, B.dmg);
+        this.hurtHero(e, B.dmg / (this.rule().dmg || 1));   // a trial's extra enemy damage doesn't stack on charges
         if (e.dead) continue;
       } else if ((e.atk -= dt) <= 0) {
         e.atk = CFG.enemy.attackInterval;
@@ -600,6 +592,10 @@ class Play extends Phaser.Scene {
   hit(e, base, knock, noCrit, color) {
     if (e.dead) return;
     const S = this.S, F = CFG.feel;
+    if (e.immune) {
+      if (S.t >= (e.immT || 0)) { e.immT = S.t + 0.4; this.number(e.x, e.y - e.r, 'IMMUNE', false, '#9fd0ff'); }
+      return;
+    }
     if (e.shield > 0) {
       e.shield--;
       this.drawShield(e);
@@ -608,7 +604,14 @@ class Play extends Phaser.Scene {
       return;
     }
     const crit = !noCrit && Math.random() < this.stat('critC');
-    const d = base * (crit ? this.stat('critD') : 1) * rnd(0.9, 1.1);
+    let d = base * (crit ? this.stat('critD') : 1) * rnd(0.9, 1.1);
+    if (e.gates.length && e.hp - d <= e.maxHp * e.gates[0]) {   // stop at the mark and charge
+      d = Math.max(0, e.hp - e.maxHp * e.gates.shift());
+      e.immune = true; e.wind = CFG.boss.windup;
+      e.body.setStrokeStyle(5, 0x9fd0ff);
+      this.cheer('charge', 'CHARGE!', CFG.W / 2, 150, 30, '#ffe08a', 700);
+      this.tip('charge', 'At some health marks the boss\ncan\'t be hurt until it has charged you.');
+    }
     if (e.boss) this.addHype(CFG.hype.bossFull * Math.min(d, e.hp) / e.maxHp);
     if (crit && S.t >= S.critT) { S.critT = S.t + CFG.hype.critEvery; this.addHype(CFG.hype.crit); }
     e.hp -= d;
