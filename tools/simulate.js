@@ -19,7 +19,7 @@ global.localStorage = { getItem: () => null, setItem() {} };
 if (opt('--set')) new Function('C', opt('--set'))(CFG);
 
 const shape = new Proxy({}, { get: (o, k) => (k === 'scale' ? 1 : () => shape), set: () => true });   // swallows every drawing call
-for (const f of ['refresh', 'refreshRome', 'refreshTrials', 'banner', 'cheer', 'number', 'burst', 'shake', 'drawBuilding', 'drawTeam', 'drawShield', 'saveGame']) Play.prototype[f] = () => {};
+for (const f of ['refresh', 'refreshRome', 'refreshTrials', 'banner', 'cheer', 'number', 'dmgNumber', 'tip', 'burst', 'shake', 'drawBuilding', 'drawTeam', 'drawShield', 'saveGame']) Play.prototype[f] = () => {};
 Play.prototype.coin = function (x, y, amount) { this.S.gold += amount; };
 Play.prototype.fire_bow = function (w, target, dmg) { this.hit(target, dmg, w.knock); };
 // the rules half of crowdTick in game.js: keep the two in step

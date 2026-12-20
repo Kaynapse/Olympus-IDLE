@@ -1,7 +1,9 @@
 // ALL tuning numbers live here. Edit, save, reload.
 // Tip: add ?speed=4 to the URL to fast-forward the simulation while tuning.
+// Tall phones get a taller panel (bigger cards and tabs). The arena never changes size, so balance is the same everywhere.
+const TALL = typeof innerWidth === 'undefined' ? 960 : Math.max(960, Math.min(1200, Math.round(540 * innerHeight / innerWidth) || 960));
 const CFG = {
-  W: 540, H: 960, ARENA_H: 576,
+  W: 540, H: TALL, ARENA_H: 576,
 
   // ===== META: GLORY BUILDS ROME =====
   rome: {
@@ -134,7 +136,7 @@ const CFG = {
 
 // ---------- the loop and the juice ----------
 const QS = new URLSearchParams(location.search);
-const SPEED = +QS.get('speed') || 1;
+let SPEED = +QS.get('speed') || 1;
 const FAKE_AWAY = +QS.get('away') || 0;   // ?away=120 pretends you left 120 minutes ago
 const rnd = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -171,20 +173,6 @@ const loadSave = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {
 const writeSave = (o) => { if (!wiped) try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { /* private mode: play on without saving */ } };
 const wipe = () => { wiped = true; if (!JUMP) try { localStorage.removeItem(KEY); } catch { /* nothing saved */ } location.reload(); };
 
-// two taps, so a stray thumb can't erase progress
-function resetButton(sc) {
-  const bg = sc.add.rectangle(CFG.W - 80, 62, 72, 32, 0x5a2a2a).setOrigin(0).setDepth(30).setInteractive();
-  const t = sc.add.text(CFG.W - 44, 78, 'RESET', { fontFamily: 'Arial', fontStyle: 'bold', fontSize: '13px', color: '#ffd0c8', resolution: 2 }).setOrigin(0.5).setDepth(30);
-  let armed = false;
-  bg.on('pointerdown', () => {
-    if (armed) return wipe();
-    armed = true;
-    t.setText('SURE?');
-    bg.setFillStyle(0xb03030);
-    sc.time.delayedCall(2000, () => { armed = false; t.setText('RESET'); bg.setFillStyle(0x5a2a2a); });
-  });
-}
-
 const R = CFG.rome, BK = Object.keys(R.b);
 const RES = { grain: { name: 'GRAIN', color: '#e8c96a' }, stone: { name: 'STONE', color: '#c4ccd8' }, den: { name: 'DENARII', color: '#f0a860' } };
 
@@ -197,19 +185,19 @@ class Play extends Phaser.Scene {
       lv: { dmg: 0, spd: 0, critC: 0, critD: 0, hp: 0, regen: 0 }, roars: 0,
       enemies: [], boss: null, bossT: 0, spawnT: 1,
       cd: 0,
-      hype: 0, tier: 0, roar: 0, hypeIdle: 0, critT: 0, streak: 0, streakT: 0, trial: null, main: null, done: {}, tried: {}, team: { net: 0, shield: 0, wolf: 0 }, run: 0, autoT: 0, hypePulse: 0, tab: 'hero', sel: 'farm',
+      hype: 0, tier: 0, roar: 0, hypeIdle: 0, critT: 0, streak: 0, streakT: 0, trial: null, main: null, done: {}, tried: {}, team: { net: 0, shield: 0, wolf: 0 }, tips: {}, stats: false, run: 0, autoT: 0, hypePulse: 0, tab: 'hero', sel: 'farm',
       trauma: 0, shakeT: 0, stopUntil: 0, heroFlash: 0,
       dpsAcc: 0, dps: 0, dpsT: 0, uiT: 0,
     };
     const s = JUMP || loadSave(), S = this.S;
-    for (const k of ['gold', 'stage', 'kills', 'best', 'deaths', 'glory', 't', 'roars', 'trial', 'main', 'done', 'tried']) if (s[k] !== undefined) S[k] = s[k];
+    for (const k of ['gold', 'stage', 'kills', 'best', 'deaths', 'glory', 't', 'roars', 'trial', 'main', 'done', 'tried', 'tips', 'stats']) if (s[k] !== undefined) S[k] = s[k];
     for (const k of ['lv', 'res', 'b', 'team']) Object.assign(S[k], s[k]);
     this.lastSeen = FAKE_AWAY ? Date.now() - FAKE_AWAY * 60e3 : s.last;
     this.flying = { grain: 0, stone: 0, den: 0 };   // collected but still in the air: hidden from the counters
     S.hp = this.stat('hp');
   }
 
-  saveData() { const { gold, stage, kills, best, deaths, glory, t, roars, lv, res, b, trial, main, done, tried, team } = this.S; return { gold, stage, kills, best, deaths, glory, t, roars, lv, res, b, trial, main, done, tried, team }; }
+  saveData() { const { gold, stage, kills, best, deaths, glory, t, roars, lv, res, b, trial, main, done, tried, team, tips, stats } = this.S; return { gold, stage, kills, best, deaths, glory, t, roars, lv, res, b, trial, main, done, tried, team, tips, stats }; }
 
   stat(k) { return UP_BY[k].val(this.S.lv[k]) * this.metaMul(k); }
   metaMul(k) {
@@ -242,18 +230,21 @@ class Play extends Phaser.Scene {
     this.heroBody = this.add.circle(HC.x, HC.y, HC.r, 0x3f7fd9).setStrokeStyle(3, 0xe6c15a);
     this.world.add([this.ring, this.add.rectangle(HC.x, HC.y - HC.r - 5, 6, 14, 0xc0392b), this.heroBody]);
 
-    // panel
+    // panel: `extra` is the height a tall phone adds, shared between tabs, text and cards
+    const extra = H - 960, tabH = 34 + Math.round(extra * 0.1), big = 1 + extra / 1600, huge = 1 + extra / 700;
+    const top = AH + 59 + tabH, pitch = Math.floor((H - 2 - top) / 3);
+    this.lay = { extra, big, huge, top, pitch, cardH: pitch - 5 };
     this.add.rectangle(0, AH, W, H - AH, 0x16181d).setOrigin(0).setDepth(10);
     const bar = (x, y, w, h, color) => {
       this.add.rectangle(x, y, w, h, 0x000000, 0.6).setOrigin(0).setDepth(11);
       return this.add.rectangle(x, y, w, h, color).setOrigin(0).setDepth(11);
     };
-    this.hpFill = bar(20, AH - 18, W - 40, 11, 0x4caf50);
-    this.hpTxt = this.txt(W / 2, AH - 13, '', 11, '#ffffff').setOrigin(0.5);
+    this.hpFill = bar(20, AH - 21, W - 40, 16, 0x4caf50);
+    this.hpTxt = this.txt(W / 2, AH - 13, '', 13, '#ffffff').setOrigin(0.5);
     this.bossFill = bar(60, 44, W - 120, 14, 0xd63a2f);
     this.bossBg = this.children.list[this.children.list.length - 2];
-    this.bossTxt = this.txt(W / 2, 51, 'BOSS', 11, '#ffffff').setOrigin(0.5);
-    this.dbg = this.txt(20, AH - 35, '', 11, '#9aa3b5').setAlpha(0.8);
+    this.bossTxt = this.txt(W / 2, 51, 'BOSS', 13, '#ffffff').setOrigin(0.5);
+    this.dbg = this.txt(20, AH - 40, '', 13, '#9aa3b5').setAlpha(0.8);
 
     this.goldTxt = this.txt(20, AH + 10, '', 24, '#f2c94c');
     this.stageTxt = this.txt(W - 20, AH + 12, '', 20, '#ffffff').setOrigin(1, 0);
@@ -261,20 +252,20 @@ class Play extends Phaser.Scene {
 
     const btn = (x, y, w, h, cb) => {
       const bg = this.add.rectangle(x, y, w, h, 0x2d3340).setOrigin(0).setDepth(11).setStrokeStyle(2, 0x4a5368).setInteractive();
-      bg.on('pointerdown', () => cb(bg));
+      bg.on('pointerdown', (p) => cb(bg, p));
       return bg;
     };
 
     // upgrades, 2 x 3
     this.uBtns = UP.map((u, i) => {
-      const x = 12 + (i % 2) * 262, y = AH + 90 + Math.floor(i / 2) * 97;
+      const x = 12 + (i % 2) * 262, y = top + Math.floor(i / 2) * pitch;
       return {
         u,
-        bg: btn(x, y, 254, 92, (bg) => this.buy(u.k, bg)),
-        name: this.txt(x + 10, y + 8, u.name, 15, '#cfd6e4'),
-        lv: this.txt(x + 244, y + 8, '', 14, '#8b95a8').setOrigin(1, 0),
-        val: this.txt(x + 10, y + 34, '', 18, '#ffffff'),
-        cost: this.txt(x + 244, y + 64, '', 17, '#f2c94c').setOrigin(1, 0),
+        bg: btn(x, y, 254, pitch - 5, (bg, p) => { this.buy(u.k, bg); this.hold = { k: u.k, bg, p, run: this.S.run, at: performance.now() + 350 }; }),
+        name: this.txt(x + 10, y + 8, u.name, 15 * big, '#cfd6e4'),
+        lv: this.txt(x + 244, y + 8, '', 14 * big, '#8b95a8').setOrigin(1, 0),
+        val: this.txt(x + 10, y + pitch * 0.36, '', 18 * huge, '#ffffff'),
+        cost: this.txt(x + 244, y + pitch - 13, '', 17 * huge, '#f2c94c').setOrigin(1, 1),
       };
     });
 
@@ -282,7 +273,7 @@ class Play extends Phaser.Scene {
       .setOrigin(0.5).setDepth(15).setAlpha(0);
 
     this.allyArt = Object.fromEntries(Object.entries(CFG.warriors.k).map(([k, a]) => {
-      const c = this.add.circle(a.x, a.y, 15, a.color).setStrokeStyle(3, 0xe6c15a), t = this.txt(a.x, a.y + 24, '', 11, '#ffffff').setOrigin(0.5);
+      const c = this.add.circle(a.x, a.y, 15, a.color).setStrokeStyle(3, 0xe6c15a), t = this.txt(a.x, a.y + 25, '', 13, '#ffffff').setOrigin(0.5);
       this.world.add([c, t]);
       return [k, { c, t }];
     }));
@@ -291,10 +282,12 @@ class Play extends Phaser.Scene {
     this.buildRome(btn);
     this.buildTrials(btn);
     this.tabs = ['hero', 'rome', 'trials'].map((k, i) => {
-      const x = 12 + i * 174, bg = btn(x, AH + 53, 168, 29, () => { if (k === 'hero' || (k === 'rome' ? this.romeOpen() : this.trialsOpen())) this.S.tab = k; this.refresh(); });
-      return { k, bg, label: this.txt(x + 84, AH + 67, k.toUpperCase(), 15, '#ffffff').setOrigin(0.5) };
+      const x = 12 + i * 154, bg = btn(x, AH + 53, 148, tabH, () => { if (k === 'hero' || (k === 'rome' ? this.romeOpen() : this.trialsOpen())) this.S.tab = k; this.refresh(); });
+      return { k, bg, label: this.txt(x + 74, AH + 53 + tabH / 2, k.toUpperCase(), 15, '#ffffff').setOrigin(0.5) };
     });
-    resetButton(this);
+    btn(474, AH + 53, 54, tabH, () => this.openMenu());
+    for (const d of [-8, 0, 8]) this.add.rectangle(501, AH + 53 + tabH / 2 + d, 24, 3, 0xcfd6e4).setDepth(11);
+    this.tipQ = [];
     this.tweens.timeScale = SPEED;   // arrows and coins must keep up with ?speed
     this.enterStage();
     this.applyAway();
@@ -314,6 +307,7 @@ class Play extends Phaser.Scene {
     this.refreshTrials();
     this.drawTeam();
     const autos = S.trial ? [] : this.autos();
+    if (UP.some((u) => this.canBuy(u.k))) this.tip('buy', 'Tap a green card to upgrade.\nHold it to keep buying.');
     for (const b of this.uBtns) {
       const l = S.lv[b.u.k], cm = this.metaMul(b.u.k), cur = b.u.val(l) * cm, next = b.u.val(l + 1) * cm, maxed = next === cur;
       const ok = !maxed && S.gold >= this.cost(b.u.k);
@@ -321,14 +315,15 @@ class Play extends Phaser.Scene {
       b.val.setText(maxed ? b.u.show(cur) + '  MAX' : b.u.show(cur) + ' → ' + b.u.show(next));
       b.cost.setText(maxed ? '' : '● ' + fmt(this.cost(b.u.k))).setColor(ok ? '#f2c94c' : '#7a6a3a');
       b.bg.setFillStyle(ok ? 0x34503a : 0x23272f);
-      if (this.banned(b.u.k)) { b.cost.setText('SEALED IN THIS TRIAL').setColor('#ff9a6b'); b.bg.setFillStyle(0x1b1d22); }
+      if (this.banned(b.u.k)) { b.cost.setText('SEALED').setColor('#ff9a6b'); b.bg.setFillStyle(0x1b1d22); }
     }
   }
 
+  canBuy(k) { const u = UP_BY[k], l = this.S.lv[k]; return u.val(l + 1) !== u.val(l) && this.S.gold >= this.cost(k) && !this.banned(k); }
+
   buy(k, bg) {
     const S = this.S, u = UP_BY[k], l = S.lv[k], c = this.cost(k);
-    const maxed = u.val(l + 1) === u.val(l);
-    if (maxed || S.gold < c || this.banned(k)) {
+    if (!this.canBuy(k)) {
       bg.setFillStyle(0x7a2a2a);
     } else {
       S.gold -= c;
@@ -337,6 +332,64 @@ class Play extends Phaser.Scene {
       bg.setFillStyle(0x6fdc6f);
     }
     this.time.delayedCall(90, () => this.refresh());
+  }
+
+  // holding a card keeps buying it; stops when the run changes, so a trial ending can't spend your main gold
+  holdTick() {
+    const h = this.hold, now = performance.now();
+    if (!h) return;
+    if (!h.p.isDown || this.paused || this.S.tab !== 'hero' || h.run !== this.S.run) this.hold = null;
+    else if (now >= h.at && this.canBuy(h.k)) { h.at = now + 110; this.buy(h.k, h.bg); }
+  }
+
+  // each tip shows once per save, one at a time
+  tip(k, s) {
+    if (JUMP || this.S.tips[k]) return;
+    this.S.tips[k] = 1;
+    this.tipQ.push(s);
+    if (this.tipQ.length === 1) this.nextTip();
+  }
+  nextTip() {
+    const t = this.add.text(CFG.W / 2, 106, this.tipQ[0], { fontFamily: 'Arial', fontStyle: 'bold', fontSize: '18px', color: '#ffffff', backgroundColor: '#26211a', padding: { x: 16, y: 10 }, align: 'center', resolution: 2 })
+      .setOrigin(0.5).setDepth(16);
+    this.time.delayedCall(5000, () => { t.destroy(); this.tipQ.shift(); if (this.tipQ.length) this.nextTip(); });
+  }
+
+  // settings and test tools
+  openMenu() {
+    if (this.paused) return;
+    this.paused = true;
+    const { W, H } = CFG, S = this.S, o = [];
+    const close = () => { for (const x of o) x.destroy(); this.paused = false; };
+    const t = (x, y, s, size, c) => { const r = this.txt(x, y, s, size, c).setOrigin(0.5).setDepth(42); o.push(r); return r; };
+    const b = (x, y, w, s, color, cb) => {
+      const bg = this.add.rectangle(x, y, w, 58, color).setDepth(41).setStrokeStyle(2, 0x6a7388).setInteractive(), l = t(x, y, s, 18, '#ffffff');
+      o.push(bg);
+      bg.on('pointerdown', () => cb(l, bg));
+    };
+    o.push(this.add.rectangle(0, 0, W, H, 0x000000, 0.75).setOrigin(0).setDepth(40).setInteractive(),
+      this.add.rectangle(W / 2, 440, 480, 620, 0x1d2027).setDepth(40).setStrokeStyle(3, 0xe6c15a));
+    t(W / 2, 162, 'MENU', 28, '#e6c15a');
+    b(W / 2, 222, 420, 'BACK TO THE GAME', 0x3f7a48, close);
+    t(W / 2, 282, 'TESTING', 18, '#9aa3b5');
+    const stats = () => 'STATS: ' + (S.stats ? 'ON' : 'OFF'), speed = () => 'SPEED x' + SPEED;
+    b(160, 332, 200, stats(), 0x2d3340, (l) => { S.stats = !S.stats; l.setText(stats()); });
+    b(380, 332, 200, speed(), 0x2d3340, (l) => { SPEED = SPEED < 3 ? 3 : SPEED < 10 ? 10 : 1; this.tweens.timeScale = SPEED; l.setText(speed()); });
+    t(W / 2, 384, 'Try a later stage (your save is kept)', 15, '#cfd6e4');
+    Object.keys(JUMPS).forEach((n, i) => b(123 + i * 147, 428, 126, n, 0x2d3340, () => { location.search = '?jump=' + n; }));
+    b(W / 2, 500, 420, 'PRETEND I WAS AWAY 2 HOURS', 0x2d3340, () => { close(); this.lastSeen = Date.now() - 7200e3; this.applyAway(); });
+    if (JUMP) b(W / 2, 572, 420, 'BACK TO MY SAVE', 0x2d3340, () => { location.search = ''; });
+    // two taps, so a stray thumb can't erase progress
+    else {
+      let armed = false;
+      b(W / 2, 690, 420, 'ERASE MY SAVE', 0x5a2a2a, (l, bg) => {
+        if (armed) return wipe();
+        armed = true;
+        l.setText('SURE? TAP AGAIN TO ERASE');
+        bg.setFillStyle(0xb03030);
+        this.time.delayedCall(2500, () => { armed = false; if (l.active) { l.setText('ERASE MY SAVE'); bg.setFillStyle(0x5a2a2a); } });
+      });
+    }
   }
 
   banner(s, color, size, hold) {
@@ -370,9 +423,16 @@ class Play extends Phaser.Scene {
     if (!wasOpen && this.romeOpen()) this.cheer('god', 'ROME OPENS!', CFG.W / 2, 290, 46, '#f2c94c', 1800);
   }
 
-  die() {
-    const S = this.S;
-    if (S.trial) return this.endTrial(false);
+  // who landed the last hit, and an upgrade that answers it
+  whyDied(e) {
+    const crowded = this.S.enemies.filter((x) => !x.dead).length >= 6;
+    const k = (crowded ? ['dmg', 'spd'] : ['hp', 'regen', 'dmg']).find((x) => !this.banned(x));
+    return 'Killed by ' + { walker: 'a fighter', runner: 'a runner', brute: 'a giant', boss: 'the boss' }[e.type] + (crowded ? ', too many at once' : '') + '\nTry more ' + UP_BY[k].name;
+  }
+
+  die(e) {
+    const S = this.S, why = this.whyDied(e);
+    if (S.trial) return this.endTrial(false, why);
     S.deaths++;
     this.clearArena();
     S.stage = Math.max(1, S.stage - CFG.stage.deathDrop);
@@ -381,7 +441,7 @@ class Play extends Phaser.Scene {
     S.hp = this.stat('hp');
     this.shake(1);
     this.enterStage();
-    this.banner('DEFEATED\nback to stage ' + S.stage, '#ff5a4a', 30, 1100);
+    this.banner('DEFEATED: back to stage ' + S.stage + '\n' + why, '#ff8a7a', 24, 2600);
   }
 
   // ---------- enemies ----------
@@ -458,8 +518,8 @@ class Play extends Phaser.Scene {
     this.shake(e.boss ? 0.5 : CFG.feel.heroHitTrauma);
     this.heroBody.setFillStyle(0xff5555);
     S.heroFlash = 0.08;
-    this.number(HC.x, HC.y - HC.r, '-' + fmt(dmg), false, '#ff6b6b');
-    if (S.hp <= 0) this.die();
+    this.dmgNumber(this.heroNum || (this.heroNum = {}), HC.x, HC.y - HC.r, dmg, false, '#ff6b6b', '-');
+    if (S.hp <= 0) this.die(e);
   }
 
   closest(range) {
@@ -516,7 +576,7 @@ class Play extends Phaser.Scene {
     e.flash = F.flashS;
     if (!e.boss && e.type !== 'brute') e.kb = Math.max(e.kb, knock * 10);   // heavy enemies can't be pushed out of range
     e.bar.setVisible(!e.boss).scaleX = Math.max(0, e.hp / e.maxHp);
-    this.number(e.x, e.y - e.r, fmt(d) + (crit ? '!' : ''), crit, color);
+    this.dmgNumber(e, e.x, e.y - e.r, d, crit, color);
     if (crit) this.shake(F.critTrauma);
     if (e.boss) this.shake(F.bossHitTrauma);
     if (e.hp <= 0) this.kill(e);
@@ -544,11 +604,20 @@ class Play extends Phaser.Scene {
     }
   }
 
+  // quick hits on the same target add up in one number instead of stacking
+  dmgNumber(who, x, y, d, crit, color, pre = '') {
+    const n = who.num, now = performance.now();
+    if (!n || !n.t.active || now - n.at > 400) { who.num = { t: this.number(x, y, pre + fmt(d) + (crit ? '!' : ''), crit, color), sum: d, crit, at: now }; return; }
+    n.sum += d;
+    if (crit && !n.crit) { n.crit = true; n.t.setColor('#ffb020').setFontSize(22); }
+    n.t.setText(pre + fmt(n.sum) + (n.crit ? '!' : ''));
+  }
+
   // shortcut: a new Text per number, fine at prototype hit rates; pool them if phones stutter.
   number(x, y, s, crit, color) {
     const dur = crit ? 800 : 550;
     const t = this.add.text(x + rnd(-10, 10), y, s, {
-      fontFamily: 'Arial', fontStyle: 'bold', fontSize: (crit ? 28 : 15) + 'px',
+      fontFamily: 'Arial', fontStyle: 'bold', fontSize: (crit ? 22 : 16) + 'px',
       color: color || (crit ? '#ffb020' : '#ffffff'), stroke: '#000', strokeThickness: 3,
     }).setOrigin(0.5).setDepth(14);
     this.tweens.add({ targets: t, y: y - (crit ? 60 : 34), duration: dur, ease: 'Quad.easeOut' });
@@ -557,6 +626,7 @@ class Play extends Phaser.Scene {
       t.setScale(0.4);
       this.tweens.add({ targets: t, scale: 1, duration: 220, ease: 'Back.easeOut' });
     }
+    return t;
   }
 
   burst(x, y, color, n, scale) {
@@ -597,6 +667,7 @@ class Play extends Phaser.Scene {
     this.hypeFill = this.add.rectangle(12, 29, W - 24, 16, 0xffffff).setOrigin(0, 0.5).setDepth(11);
     for (const t of H.tiers.slice(0, -1)) this.add.rectangle(12 + (W - 24) * t / 100, 29, 2, 16, 0xe6c15a).setDepth(11);
     this.hypeTxt = this.txt(W / 2, 29, '', 13, '#ffffff').setOrigin(0.5).setStroke('#000', 4);
+    this.streakTxt = this.txt(18, 29, '', 12, '#ffd08a').setOrigin(0, 0.5).setStroke('#000', 4);
     this.cheers = {};
   }
 
@@ -612,6 +683,7 @@ class Play extends Phaser.Scene {
     S.hypeIdle = 0;
     if (S.roar > 0 || this.rule().silent) return;
     S.hype = Math.min(100, S.hype + n);
+    this.tip('crowd', 'Kill fast to excite the CROWD.\nA fuller bar pays more gold.');
     S.hypePulse = Math.min(1, S.hypePulse + n / 10);
     const tier = this.hypeTier(), up = tier > S.tier;
     S.tier = tier;
@@ -632,10 +704,10 @@ class Play extends Phaser.Scene {
     S.streakT = H.streakWindow;
     if (S.streak >= H.streakMin) {
       this.addHype(Math.min(H.streakMax, S.streak * H.streakPer));
-      this.cheer('streak', 'STREAK x' + S.streak, CFG.W / 2, 145, Math.min(40, 24 + S.streak / 2), '#ff8a3d', 600);
     }
     if (Math.hypot(e.x - HC.x, e.y - HC.y) - e.r <= H.closeZone) {
       this.addHype(H.close);
+      this.tip('close', 'Kills inside the red ring\nexcite the crowd even more.');
       this.cheer('close', 'CLOSE CALL!', HC.x, HC.y - 95, 22, '#ff6b6b', 300);
     }
   }
@@ -665,6 +737,7 @@ class Play extends Phaser.Scene {
     this.hypeFill.setScale(f, 1 + S.hypePulse * 0.6 + (roar ? 0.2 * Math.abs(Math.sin(S.shakeT / 4)) : 0));
     this.hypeTxt.setText((roar ? 'ROAR!  ATTACK SPEED x' + H.roarSpeed : 'CROWD ' + Math.floor(S.hype)) + '   GOLD x' + this.hypeMult(S.tier))
       .setScale(1 + S.hypePulse * 0.25);
+    this.streakTxt.setText(S.streak >= H.streakMin ? 'STREAK ' + S.streak : '');
     this.roarGlow.setAlpha(roar ? 0.1 + 0.04 * Math.sin(S.shakeT / 4) : 0);
     this.heads.forEach((h, i) => {
       const on = (i + 0.5) / this.heads.length <= f;
@@ -704,6 +777,7 @@ class Play extends Phaser.Scene {
     n *= R.b.arch.fame ** S.b.arch;
     S.glory += n;
     this.gloryTxt.setScale(1.5);
+    this.tip('glory', 'New stages and crowd roars earn GLORY.\nIt unlocks buildings in Rome.');
     this.tweens.add({ targets: this.gloryTxt, scale: 1, duration: 300, ease: 'Back.easeOut' });
     this.number(430, CFG.ARENA_H - 30, '+' + fmt(+n.toFixed(1)) + ' GLORY', true, '#ff9a6b');
     const now = BK.find((k) => S.glory >= this.gloryNeed(k) && !was.includes(k));
@@ -711,30 +785,31 @@ class Play extends Phaser.Scene {
   }
 
   buildRome(btn) {
-    const { W, ARENA_H: AH } = CFG;
+    const { W, H, ARENA_H: AH } = CFG, { extra, big, top } = this.lay;
+    const y0 = top + 29 + Math.round(extra * 0.05), step = 57 + Math.round(extra * 0.2);
     this.gloryTxt = this.txt(W / 2 - 30, AH + 24, '', 18, '#ff9a6b').setOrigin(0.5);
     this.resTxt = Object.keys(RES).map((k, i) => ({
-      k, amount: this.txt(20 + i * 174, AH + 84, '', 16, RES[k].color), rate: this.txt(20 + i * 174, AH + 102, '', 11, '#9aa3b5'),
+      k, amount: this.txt(20 + i * 174, top - 3, '', 16 * big, RES[k].color), rate: this.txt(20 + i * 174, top + 14 + extra * 0.02, '', 12 * big, '#9aa3b5'),
     }));
     this.bCards = BK.map((k, i) => {
-      const x = 12 + (i % 3) * 174, y = AH + 117 + Math.floor(i / 3) * 58;
+      const x = 12 + (i % 3) * 174, y = y0 + Math.floor(i / 3) * step, h = step - 4;
       const c = {
         k,
-        bg: btn(x, y, 168, 54, () => { this.S.sel = k; this.refresh(); }),
-        ground: this.add.rectangle(x + 4, y + 47, 54, 4, 0x4a4030).setOrigin(0).setDepth(11),
-        g: this.add.graphics().setPosition(x + 31, y + 48).setDepth(11).setScale(R.look.scale),
-        name: this.txt(x + 64, y + 4, R.b[k].name.replace(' ', '\n').replace('TEMPLE\nOF', 'TEMPLE OF\n').replace('\n ', '\n'), 12, '#f0cf6a'),
-        lv: this.txt(x + 64, y + 36, '', 12, '#8b95a8'),
+        bg: btn(x, y, 168, h, () => { this.S.sel = k; this.refresh(); }),
+        ground: this.add.rectangle(x + 4, y + h - 7, 54, 4, 0x4a4030).setOrigin(0).setDepth(11),
+        g: this.add.graphics().setPosition(x + 31, y + h - 6).setDepth(11).setScale(R.look.scale),
+        name: this.txt(x + 64, y + 4, R.b[k].name.replace(' ', '\n').replace('TEMPLE\nOF', 'TEMPLE OF\n').replace('\n ', '\n'), 12 * big, '#f0cf6a'),
+        lv: this.txt(x + 64, y + h - 18 - extra * 0.02, '', 12 * big, '#8b95a8'),
       };
       c.all = [c.bg, c.ground, c.g, c.name, c.lv];
       return c;
     });
     // the selected building, with one big button
-    const y = AH + 293;
+    const y = y0 + 3 * step + 2, h = H - 4 - y;
     this.det = {
-      name: this.txt(16, y + 4, '', 16, '#f0cf6a'), text: this.txt(16, y + 28, '', 14, '#ffffff').setLineSpacing(4),
-      bg: btn(336, y, 192, 84, () => this.build(this.S.sel, this.det.bg)),
-      go: this.txt(432, y + 22, '', 20, '#ffffff').setOrigin(0.5), cost: this.txt(432, y + 56, '', 14, '#f2c94c').setOrigin(0.5).setAlign('center'),
+      name: this.txt(16, y + 4, '', 16 * big, '#f0cf6a'), text: this.txt(16, y + 28 + extra * 0.04, '', 14 * big, '#ffffff').setLineSpacing(4),
+      bg: btn(336, y, 192, h, () => this.build(this.S.sel, this.det.bg)),
+      go: this.txt(432, y + h * 0.27, '', 20, '#ffffff').setOrigin(0.5), cost: this.txt(432, y + h * 0.67, '', 14 * big, '#f2c94c').setOrigin(0.5).setAlign('center'),
     };
     for (const k of BK) this.drawBuilding(k);
   }
@@ -944,13 +1019,13 @@ class Play extends Phaser.Scene {
     this.switchRun(k, { gold: 0, stage: 1, kills: 0, best: 1, deaths: 0, lv: Object.fromEntries(UP.map((u) => [u.k, 0])) });
     this.cheer('trial', CFG.trials.t[k].name, CFG.W / 2, 290, 42, '#c9a0ff', 1500);
   }
-  endTrial(win) {
+  endTrial(win, why) {
     const S = this.S, k = S.trial, t = CFG.trials.t[k], main = S.main, at = S.stage;
     S.main = null;
     S.tried[k] = Math.max(S.tried[k] || 0, at);
     if (win) S.done[k] = true;
     this.switchRun(null, main);
-    this.cheer(win ? 'trialWon' : 'trialLost', win ? 'TRIAL WON!\n' + t.win : 'TRIAL FAILED\nstage ' + at + ' of ' + t.goal, CFG.W / 2, 290, win ? 34 : 38, win ? '#9be08a' : '#ff9a6b', 2200);
+    this.cheer(win ? 'trialWon' : 'trialLost', win ? 'TRIAL WON!\n' + t.win : 'TRIAL FAILED\nstage ' + at + ' of ' + t.goal + (why ? '\n' + why : ''), CFG.W / 2, 290, win ? 34 : 26, win ? '#9be08a' : '#ff9a6b', win ? 2200 : 3500);
   }
   switchRun(k, run) {
     const S = this.S;
@@ -999,13 +1074,13 @@ class Play extends Phaser.Scene {
     return { gold };
   }
   buildTrials(btn) {
-    const { W, ARENA_H: AH } = CFG;
+    const { big, top, pitch } = this.lay, line = pitch / 97;
     this.trialTxt = this.txt(20, 64, '', 14, '#c9a0ff').setStroke('#000', 4);
     this.armed = null;
     this.tCards = Object.entries(CFG.trials.t).map(([k, t], i) => {
-      const x = 12 + (i % 2) * 262, y = AH + 90 + Math.floor(i / 2) * 97;
-      const c = { k, t, bg: btn(x, y, 254, 92, () => this.tapTrial(k)), name: this.txt(x + 10, y + 7, t.name, 15, '#c9a0ff'), rule: this.txt(x + 10, y + 28, t.rule, 13, '#ffffff'),
-        win: this.txt(x + 10, y + 47, t.win, 13, '#9be08a'), st: this.txt(x + 10, y + 69, '', 13, '#f2c94c') };
+      const x = 12 + (i % 2) * 262, y = top + Math.floor(i / 2) * pitch;
+      const c = { k, t, bg: btn(x, y, 254, pitch - 5, () => this.tapTrial(k)), name: this.txt(x + 10, y + 7 * line, t.name, 15 * big, '#c9a0ff'), rule: this.txt(x + 10, y + 28 * line, t.rule, 13 * big, '#ffffff'),
+        win: this.txt(x + 10, y + 47 * line, t.win, 13 * big, '#9be08a'), st: this.txt(x + 10, y + 69 * line, '', 13 * big, '#f2c94c') };
       c.best = this.txt(x + 244, y + 8, '', 12, '#b0b8c8').setOrigin(1, 0);
       c.all = [c.bg, c.name, c.rule, c.win, c.st, c.best];
       return c;
@@ -1117,6 +1192,7 @@ class Play extends Phaser.Scene {
     this.goldTxt.scale += (1 - this.goldTxt.scale) * Math.min(1, rdt * 12);
     if (S.heroFlash > 0 && (S.heroFlash -= rdt) <= 0) this.heroBody.setFillStyle(0x3f7fd9);
 
+    this.holdTick();
     if (!this.paused && !S.trial && this.picksLeft() > 0) this.offerWarrior();
     const dt = rdt * SPEED * (performance.now() < S.stopUntil ? F.hitStopScale : 1) * (this.paused ? 0 : 1);
     for (let n = Math.ceil(dt / 0.05), i = 0; i < n; i++) this.step(dt / n);
@@ -1136,7 +1212,7 @@ class Play extends Phaser.Scene {
       this.refreshRome();
       this.hpTxt.setText(fmt(Math.max(0, Math.ceil(S.hp))) + ' / ' + fmt(Math.round(maxHp)));
       const m = Math.floor(S.t / 60), s = String(Math.floor(S.t % 60)).padStart(2, '0');
-      this.dbg.setText(`${m}:${s}  dps ${fmt(Math.round(S.dps))}  best ${S.best}  deaths ${S.deaths}  roars ${S.roars}` + (SPEED !== 1 ? `  x${SPEED}` : ''));
+      this.dbg.setVisible(S.stats).setText(`${m}:${s}  dps ${fmt(Math.round(S.dps))}  best ${S.best}  deaths ${S.deaths}  roars ${S.roars}` + (SPEED !== 1 ? `  x${SPEED}` : ''));
     }
   }
 }

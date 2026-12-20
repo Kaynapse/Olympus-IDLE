@@ -75,3 +75,7 @@ QUESTION:   Do trials feel like a puzzle worth planning for?
 KEEP IF:    after failing you change your spending or go back to build Rome, then try again.
 KILL IF:    you fail without knowing why, or win first time every time.
 RESULT:     provisional: simulated and run by script only; needs your playtest.
+
+Round 6 feedback, 2026-12-20: deaths are fine, they only cost a few stages. Streak pop-ups were far too big and frequent (now a small label in the crowd bar). Rome must keep scaling, but not uncontrollably at first; it scales much harder once more systems exist. Each trial should feel unique and special (ideas proposed, none chosen).
+
+UI pass, 2026-12-20: panel grows on tall phones, hold to buy, MENU button with settings and test tools, merged damage numbers, defeat reasons, one-time tips. No balance changes.
