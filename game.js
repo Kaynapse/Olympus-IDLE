@@ -82,6 +82,11 @@ const CFG = {
 
   hero: { x: 270, y: 515, r: 22 },
 
+  // ===== BOSS CHARGE =====
+  // The boss stops and flashes for `windup` s, then dashes in for a hit worth `dmg` normal boss hits and bounces back.
+  // Dealing `stagger` of its max HP during the windup cancels the charge.
+  boss: { first: 3, every: 6, windup: 1.1, dashSpeed: 520, dmg: 3, stagger: 0.08, recoil: 2400 },
+
   stage: {
     kills: 10, killsEvery: 10, killsMax: 20,   // kills to clear a stage: +1 every killsEvery stages. Gold per kill shrinks to match
     bossEvery: 10,
@@ -473,7 +478,7 @@ class Play extends Phaser.Scene {
       maxHp: CFG.enemy.baseHp * st.hpGrowth ** n * (boss ? st.bossHpMult : t.hp) * (m.hp || 1) * (m.grow || 1) ** n,
       dmg: CFG.enemy.baseDmg * st.dmgGrowth ** n * (boss ? st.bossDmgMult : t.dmg) * (m.dmg || 1),
       gold: CFG.enemy.baseGold * st.goldGrowth ** n * (boss ? st.bossGoldMult : t.gold * st.kills / this.killsNeeded()) * (m.gold || 1),
-      atk: 0.4, kb: 0, flash: 0, dead: false,
+      atk: 0.4, kb: 0, flash: 0, dead: false, chT: CFG.boss.first, wind: 0, dash: false,
     };
     e.hp = e.maxHp;
     e.body = (type === 'walker' || boss)
@@ -493,14 +498,31 @@ class Play extends Phaser.Scene {
     for (const e of S.enemies) {
       if (e.dead) continue;
       const dx = HC.x - e.x, dy = HC.y - e.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
-      if (e.kb > 1) {
+      const B = CFG.boss;
+      if (e.wind > 0) {
+        e.body.setFillStyle(Math.sin(S.shakeT * 1.5) > 0 ? 0xffe08a : e.color);
+        if (e.windHp - e.hp >= e.maxHp * B.stagger) {
+          e.wind = 0; e.chT = B.every; e.kb = B.recoil / 2;
+          e.body.setFillStyle(e.color);
+          this.cheer('charge', 'STAGGERED!', CFG.W / 2, 150, 30, '#9be08a', 700);
+        } else if ((e.wind -= dt) <= 0) { e.dash = true; e.body.setFillStyle(e.color); }
+      } else if (e.kb > 1) {
         e.x -= ux * e.kb * dt;
         e.y = Math.max(-e.r, e.y - uy * e.kb * dt);
         e.kb *= Math.exp(-12 * dt);
+      } else if (d > e.r + HC.r + 2 && e.boss && !e.dash && e.y > e.r && (e.chT -= dt) <= 0) {
+        e.wind = B.windup; e.windHp = e.hp;
+        this.cheer('charge', 'CHARGE!', CFG.W / 2, 150, 30, '#ffe08a', 700);
+        this.tip('charge', 'A flashing boss is about to charge.\nHurt it enough and it staggers.');
       } else if (d > e.r + HC.r + 2) {
-        const v = e.speed * (e.slow > 0 ? CFG.warriors.k.net.slow : 1) * dt;
+        const v = (e.dash ? B.dashSpeed : e.speed) * (e.slow > 0 ? CFG.warriors.k.net.slow : 1) * dt;
         e.x += ux * v;
         e.y += uy * v;
+      } else if (e.dash) {
+        e.dash = false; e.chT = B.every; e.kb = B.recoil; e.atk = CFG.enemy.attackInterval;
+        e.body.setScale(1.5);
+        this.hurtHero(e, B.dmg);
+        if (e.dead) continue;
       } else if ((e.atk -= dt) <= 0) {
         e.atk = CFG.enemy.attackInterval;
         e.body.setScale(1.35);
@@ -516,10 +538,10 @@ class Play extends Phaser.Scene {
     }
   }
 
-  hurtHero(e) {
+  hurtHero(e, mult = 1) {
     const S = this.S, HC = CFG.hero;
     if (this.rule().hearts) return this.loseHeart(e);
-    const sh = CFG.warriors.k.shield, l = S.trial ? 0 : S.team.shield, dmg = e.dmg * (l ? 1 - sh.block - sh.blockPer * (l - 1) : 1);
+    const sh = CFG.warriors.k.shield, l = S.trial ? 0 : S.team.shield, dmg = e.dmg * mult * (l ? 1 - sh.block - sh.blockPer * (l - 1) : 1);
     S.hp -= dmg;
     this.shake(e.boss ? 0.5 : CFG.feel.heroHitTrauma);
     this.heroBody.setFillStyle(0xff5555);
