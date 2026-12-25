@@ -332,7 +332,7 @@ class Play extends Phaser.Scene {
     this.shake(1);
     this.fxDeath();
     this.enterStage();
-    this.banner('DEFEATED: back to stage ' + S.stage + '\n' + why, '#ffb09a', 30, 2600);
+    this.defeat('DEFEATED: back to stage ' + S.stage, why);
   }
 
   // ---------- enemies ----------
@@ -878,5 +878,5 @@ const NO_DRAW = {
   coin(x, y, amount) { this.S.gold += amount; },
   fxShot(t, n, land) { land(); },
 };
-for (const f of ['refresh', 'banner', 'cheer', 'number', 'dmgNumber', 'tip', 'shake', 'hitStop', 'saveGame', 'showAway',
+for (const f of ['refresh', 'banner', 'defeat', 'cheer', 'number', 'dmgNumber', 'tip', 'shake', 'hitStop', 'saveGame', 'showAway',
   'fxHit', 'fxKill', 'fxHurt', 'fxDeath', 'fxBite', 'fxShield', 'fxPierce', 'fxAlly', 'fxGlory', 'fxBuy']) NO_DRAW[f] = () => {};

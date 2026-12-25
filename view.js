@@ -230,6 +230,9 @@ Object.assign(Play.prototype, {
     this.bossBar.show(false); this.bossTxt.setVisible(false);
     this.nums = Array.from({ length: 30 }, () => this.txt(o, 0, 0, '', 20, CREAM, 0.5, 0.5, 4).setVisible(false));
     this.bannerTxt = this.txt(o, W / 2, 160, '', 40, CREAM, 0.5, 0.5, 6).setAlpha(0);
+    this.lost = this.add.container(0, 0).setAlpha(0); o.add(this.lost);
+    this.lostBg = this.plate(this.lost, 60, 6, W - 120, 80, 'dark');
+    this.lostTxt = [this.txt(this.lost, W / 2, 24, '', 30, '#ffb09a', 0.5), this.txt(this.lost, W / 2, 40, '', 20, CREAM, 0.5, 0)];
     this.trialTxt = this.txt(o, W / 2, 62, '', 30, '#e8d4ff', 0.5, 0.5, 4);
     this.dbg = this.txt(o, 8, AH - 14, '', 20, '#e6d6ac', 0, 0.5, 4);
   },
@@ -493,6 +496,15 @@ Object.assign(Play.prototype, {
     t.setText(s).setColor(color).face(size).setAlpha(1).setScale(0.3);
     this.tweens.add({ targets: t, scale: 1, duration: 260, ease: 'Back.easeOut' });
     this.tweens.add({ targets: t, alpha: 0, delay: 260 + hold, duration: 300 });
+  },
+  // a short note at the top of the arena, clear of the fight, gone after 2.5 s
+  defeat(title, why) {
+    const c = this.lost, [a, b] = this.lostTxt;
+    this.tweens.killTweensOf([c, this.bannerTxt]); this.bannerTxt.setAlpha(0);
+    a.setText(title); b.setText(why); this.lostBg.setSize(this.lostBg.width, Math.ceil((b.height + 50) / 2));
+    this.over.bringToTop(c.setAlpha(1).setY(-40));
+    this.tweens.add({ targets: c, y: 0, duration: 200, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: c, alpha: 0, delay: 2250, duration: 250 });
   },
   // each tip shows once per save, one at a time
   tip(k, s) {

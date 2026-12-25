@@ -9,6 +9,7 @@ Idle arena defence prototype ("Rome 4"). Plain JavaScript and Phaser 4.3.0 from 
 - `art.js`: all pictures, generated. Don't edit it: change `tools/bake-art.js` or `tools/art/draw.js` and run `node tools/bake-art.js`. `tools/art/preview.html` shows the pictures.
 - `tools/simulate.js`: balance simulator that plays the real game rules in seconds (needs Node). `node tools/simulate.js pace` shows how long stage 200 takes; `node tools/simulate.js trials` shows how hard each trial is and which strategy wins first; `node tools/simulate.js check` tests the trial rules.
 - `jumps.js`: the test saves behind those jumps, generated. After balance changes, remake them with `node tools/simulate.js jumps`.
+- Arena shape: `CFG.arena` in `game.js` and `R, RY, CY, N` in `tools/bake-art.js` must match.
 - `NOTES.md`: design history, playtest feedback and open questions. It mentions earlier prototypes that are not in this repo.
 
 Handy addresses: `?speed=5` fast-forwards, `?jump=10` to `?jump=200` (steps of 10), `?jump=open` (all trials unlocked) or `?jump=won` (all trials won) starts later without touching your save. The menu has these too, under "Jump to a stage", `?swarm=30` keeps 30 enemies alive to test readability (works with `?jump=`, saves nothing), `?away=120` pretends you left for 120 minutes.
