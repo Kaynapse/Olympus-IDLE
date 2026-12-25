@@ -212,9 +212,8 @@ Object.assign(Play.prototype, {
     const A = CFG.arena;
     this.fans = ART.fans.map(([x, y, look, t]) => { const d = Math.hypot(A.x - x * 2, A.y - y * 2); return { img: this.pic(this.gCrowd, x * 2, y * 2, `fan${look}_${t}_0`), n: `fan${look}_${t}_`, x: x * 2, y: y * 2, ix: Math.round((A.x - x * 2) / d) * 2, iy: Math.round((A.y - y * 2) / d) * 2, a: Math.atan2(y * 2 - A.y, x * 2 - A.x), ph: rnd(0, 9), sp: rnd(1.5, 4), mood: Math.random(), pose: 0, up: 0 }; });
     this.flags = [[76, 18, 'red'], [176, 6, 'blue'], [352, 6, 'gold'], [452, 18, 'red'], [12, 408, 'gold'], [514, 408, 'blue'], [70, 458, 'red'], [456, 458, 'gold']].map(([x, y, c], i) => ({ img: this.pic(this.gCrowd, x, y, `flag_${c}_0`), c, i }));
-    this.rangeRing = this.ringPic('range', CFG.weapons.bow.range, 7, '#f4ecd4', 8).setAlpha(0.75);
-    this.closeRing = this.ringPic('close', CFG.hype.closeZone, 4, '#c84c38', 1).setAlpha(0.8);
-    this.gRing.add([this.closeRing, this.rangeRing]);
+    this.rangeRing = this.ringPic('range', CFG.weapons.bow.range, 7, '#f4ecd4', 8).setAlpha(0.35);
+    this.gRing.add(this.rangeRing);
     this.shade = (k, x, y) => this.pic(this.gShade, x, y + SHADE[k], 'shade_' + k);   // all shadows lie under all fighters
     this.pic(this.gHero, HC.x, HC.y + 4, 'halo').setAlpha(0.85); this.hero = this.pic(this.gHero, HC.x, HC.y, 'hero_0_0'); this.shade('hero', HC.x, HC.y);
     this.allies = Object.fromEntries(Object.entries(CFG.warriors.k).map(([k, a]) => [k, { a, look: { net: 'net', shield: 'guard', wolf: 'beast' }[k], img: this.pic(this.gPals, a.x, a.y, 'net_0_0'), act: 0, ox: 0, oy: 0 }]));

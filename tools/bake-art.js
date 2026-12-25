@@ -94,10 +94,10 @@ const netTone = (x, y) => ((Math.round(x + y) % 4 === 0 || Math.round(x - y) % 4
 { const p = new Px(9, 9); fig(p, [E(0, 0, 2.6, 2.6, 0, 3, 'green')], 4, 4, 0, 1, { r: 4, shadow: 0 }); add('spit', p); }
 // the hero's gold ring on the ground
 { const p = new Px(37, 31); for (let y = 0; y < 31; y++) for (let x = 0; x < 37; x++) { const q = Math.hypot((x - 18) / 18, (y - 15) / 15); if (q <= 1 && q > 0.8) p.set(x, y, q > 0.94 || q < 0.86 ? '#6a4414' : '#f2c84a'); } add('halo', p); }
-// a shield's strength: a ring of eight plates that break off one by one
+// a shield's strength: one solid band that gets shorter as the shield breaks, in eight steps
 for (const [name, r] of [['s', 12], ['m', 17], ['l', 27]]) for (let n = 1; n <= 8; n++) {
   const R = r + 3, p = new Px(2 * R + 1, 2 * R + 1);
-  for (let y = 0; y <= 2 * R; y++) for (let x = 0; x <= 2 * R; x++) { const dx = x - R, dy = y - R, d = Math.hypot(dx, dy), q = ((Math.atan2(dx, -dy) / PI / 2 + 1) % 1) * 8, k = Math.floor(q), e = (q - k) * d * PI / 4; if (k >= n || Math.abs(d - r) > 2 || e < 1.2) continue; p.set(x, y, Math.abs(d - r) > 1.2 || e < 2 || e > d * PI / 4 - 0.8 ? '#4a3220' : -dx - dy > 0 ? '#ecd8b4' : '#c09a68'); }
+  for (let y = 0; y <= 2 * R; y++) for (let x = 0; x <= 2 * R; x++) { const dx = x - R, dy = y - R, d = Math.hypot(dx, dy), q = ((Math.atan2(dx, -dy) / PI / 2 + 1) % 1) * 8; if (q >= n || Math.abs(d - r) > 2) continue; p.set(x, y, Math.abs(d - r) > 1.2 ? '#4a3220' : -dx - dy > 0 ? '#ecd8b4' : '#c09a68'); }
   add(`ring${name}_${n}`, p);
 }
 

@@ -92,7 +92,7 @@ const CFG = {
     streakWindow: 2, streakMin: 3,  // seconds to land the next kill; streak shows from this many
     streakPer: 0.3, streakMax: 3, // hype per kill = streak * streakPer, up to streakMax
     crit: 1, critEvery: 0.5,        // crits pay at most once per critEvery s, so a crit build can't fill the bar alone
-    closeZone: 70, close: 6,        // px from the hero to the enemy's edge (red ring)
+    closeZone: 70, close: 6,        // px from the hero to the enemy's edge (a close call)
     bossFull: 40,                   // hype for 100% of a boss's HP, paid out as you damage it
     grace: 2, decay: 3,             // seconds without style before decay, then hype/s
     roarTime: 5, roarSpeed: 1.6, roarDropTo: 50,
@@ -672,7 +672,7 @@ class Play extends Phaser.Scene {
     }
     if (Math.hypot(e.x - HC.x, e.y - HC.y) - e.r <= H.closeZone) {
       this.addHype(H.close);
-      this.tip('close', 'Kills inside the red ring\nexcite the crowd even more.');
+      this.tip('close', 'Kills close to you\nexcite the crowd even more.');
       this.cheer('close', 'CLOSE CALL!', HC.x, HC.y - 95, 20, '#f08a68', 300);
     }
   }
