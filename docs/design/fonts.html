@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Olympus Idle: fonts</title>
+<link rel="icon" href="data:,">
+<link href="https://fonts.googleapis.com/css2?family=Jersey+10&family=Jersey+15&family=Jersey+20&family=Jersey+25&family=Pixelify+Sans&family=VT323&family=Silkscreen&family=Press+Start+2P&family=Handjet:wght@600&display=swap" rel="stylesheet">
+<style>
+  body { margin: 0; background: #2b1d1a; color: #f4ecd4; font: 16px/1.4 system-ui, sans-serif; }
+  header { position: sticky; top: 0; z-index: 2; background: #2b1d1a; padding: 12px 16px; border-bottom: 2px solid #6a4c36; }
+  h1 { font-size: 18px; margin: 0 0 8px; }
+  label { display: block; font-size: 14px; color: #d9c8a2; }
+  input { display: block; box-sizing: border-box; width: 100%; max-width: 520px; margin-top: 4px; padding: 10px; font: inherit; color: #2b1d1a; background: #e4d6ac; border: 0; }
+  main { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 28px 20px; padding: 16px; }
+  h2 { font-size: 18px; margin: 0; }
+  p { margin: 2px 0 8px; font-size: 14px; color: #d9c8a2; }
+  /* the sample is laid out in game px (540 wide) and shrunk to phone size, like the game itself */
+  .fit { width: 360px; max-width: 100%; overflow: hidden; }
+  .game { width: 540px; zoom: .6667; background: #4a3028; line-height: 1; white-space: nowrap; }
+  .game > div { display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; }
+  .s { font-size: var(--s); font-family: var(--fs) } .m { font-size: var(--m); font-family: var(--fm) } .l { font-size: var(--l); font-family: var(--fl) } .x { font-size: var(--x); font-family: var(--fx) }
+  .out { text-shadow: 2px 0 #2b1d1a, -2px 0 #2b1d1a, 0 2px #2b1d1a, 0 -2px #2b1d1a, 2px 2px #2b1d1a, -2px 2px #2b1d1a, 2px -2px #2b1d1a, -2px -2px #2b1d1a; }
+  @media (max-width: 420px) { main { padding: 16px 0; } h2, p { padding: 0 16px; } .game { zoom: calc(100vw / 540px); } }
+  .crowd { height: 28px; margin: 0 6px; padding: 0 10px; background: linear-gradient(90deg, #a86c38 48%, #3a241e 48%); }
+  .arena { height: 120px; background: #baa47a; flex-direction: column; justify-content: space-evenly !important; }
+  .hp { height: 30px; background: #ac4430; justify-content: center !important; }
+  .tab { flex: 1; margin: 0 4px; height: 44px; display: grid; place-items: center; background: #8a6848; box-shadow: 0 6px #2b1d1a; }
+  .row { height: 66px; margin: 0 44px 10px; padding: 0 8px 0 4px; background: #e4d6ac; color: #2b1d1a; box-shadow: 0 4px #2b1d1a; }
+  .row.poor { background: #b8a27c; }
+  .row canvas { width: 48px; height: 48px; image-rendering: pixelated; margin-right: 12px; }
+  .row .t { flex: 1; } .row .t div + div { margin-top: 4px; color: #4e3426; }
+  .b { min-width: 110px; height: 50px; display: grid; place-items: center; background: #d9a63e; box-shadow: inset 0 0 0 2px #2b1d1a; } .poor .b { background: #8a785c; color: #e4d6b4; }
+  .own { min-height: 60px; padding: 8px 44px; white-space: normal; background: #3a241e; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<header><h1>Fonts for Olympus Idle</h1><label>Type your own text to compare<input id="own" value="Broken string: 1258k gold, 5 S 0 8 K H" maxlength="80"></label></header>
+<main id="list"></main>
+<script src="../../art.js"></script>
+<script>
+// small, normal, large, extra large: the sizes that suit each font's own pixel grid
+const J = (n) => `'Jersey ${n}'`;
+const FONTS = [
+  ['A. Jersey (in the game now)', 'Strong and easy to read. The capital K is a bit unclear.', [20, 30, 40, 50], [J(10), J(15), J(20), J(25)]],
+  ['B. Pixelify Sans', 'Playful and soft. The 5 looks like an S, the 7 is odd.', [16, 24, 36, 48], 'Pixelify Sans'],
+  ['C. VT323', 'Every letter and number is clear. Thinner, a bit like an old computer.', [20, 32, 48, 48], 'VT323'],
+  ['D. Silkscreen', 'Neat, but only capitals. Small here, very wide when bigger.', [12, 16, 32, 32], 'Silkscreen'],
+  ['E. Press Start 2P', 'Classic arcade, bold and very clear. Wide, so long texts need shortening.', [8, 16, 24, 32], 'Press Start 2P'],
+  ['F. Handjet', 'Tall and narrow, a lot fits. The 0 can look like an 8.', [20, 30, 40, 50], 'Handjet'],
+];
+const row = (icon, name, val, cost, poor) => `<div class="row${poor ? ' poor' : ''}"><canvas width="24" height="24" data-i="${icon}"></canvas><div class="t"><div class="m">${name}</div><div class="m">${val}</div></div><div class="b m">${cost}</div></div>`;
+document.getElementById('list').innerHTML = FONTS.map(([name, note, size, fam]) => {
+  const f = Array.isArray(fam) ? fam : Array(4).fill(`'${fam}'`), v = ['s', 'm', 'l', 'x'].map((k, i) => `--${k}:${size[i]}px;--f${k}:${f[i]},monospace`).join(';');
+  return `<section><h2>${name}</h2><p>${note}</p><div class="fit"><div class="game" style="${v}">
+    <div style="height:46px;justify-content:center" class="l">STAGE 102</div>
+    <div class="crowd m out"><span>CROWD 48</span><span style="color:#f2d27a">GOLD x1.65</span></div>
+    <div class="arena"><span class="x out" style="color:#f08a68">BOSS INCOMING</span><span><span class="m out" style="color:#f2d27a">11.3M!</span> &nbsp; <span class="s out">3.90M</span></span></div>
+    <div class="hp m out">627k / 1.74M</div>
+    <div style="height:44px;padding:0 48px"><span class="l" style="color:#f2d27a">778k</span><span class="m" style="color:#f0a080">GLORY 625</span></div>
+    <div style="padding:0 40px 16px" class="m"><span class="tab" style="background:#d9a63e;color:#2b1d1a">HERO</span><span class="tab">ROME</span><span class="tab">TRIALS</span></div>
+    ${row('i_dmg_0', 'Damage', '95.6k > 107k', '809k')}${row('i_spd_0', 'Attack speed', 'x7.00 > x7.08', '816k', 1)}${row('i_critC_0', 'Crit chance', '49% > 50%', '918k', 1)}
+    <div class="own m"></div></div></div></section>`;
+}).join('');
+const own = document.getElementById('own'), show = () => document.querySelectorAll('.own').forEach((e) => { e.textContent = own.value; });
+own.addEventListener('input', show); show();
+const sheet = new Image();
+sheet.onload = () => document.querySelectorAll('canvas').forEach((c) => { const [x, y, w, h, l, t] = ART.map[c.dataset.i]; c.getContext('2d').drawImage(sheet, x, y, w, h, l, t, w, h); });
+sheet.src = ART.img;
+</script>
+</body>
+</html>
