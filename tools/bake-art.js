@@ -202,7 +202,7 @@ for (let y = 0; y < bg.h; y++) for (let x = 0; x < bg.w; x++) {
     v -= 0.26 * clamp(1 - (R - d) / 12, 0, 1) * (lit > 0 ? 1 : 0.35);
     bg.tone(x, y, v);
     const worn = noise(x / 6, y / 6) < 0.72;
-    if (worn && d > R - 12 && d < R - 7) bg.set(x, y, Math.floor(a * 45) & 1 ? '#6a86a4' : '#cbb78e');
+    if (worn && d > R - 12 && d < R - 7) bg.set(x, y, Math.floor(a * 45) & 1 ? '#a0583a' : '#d8c69c');
     if (worn && (Math.abs(d - R + 12.5) < 0.6 || Math.abs(d - R + 6.5) < 0.6)) bg.set(x, y, '#8a5a38');
   } else if (d < R + 5) bg.tone(x, y, d < R + 1 || d > R + 4 ? 0 : 0.8 + lit * 0.1 - (Math.floor(a * 27) !== Math.floor((a + 0.008) * 27) ? 0.3 : 0));
   else { const s = (d - R - 5) % 9; bg.set(x, y, s < 1 ? '#8a6a48' : s > 7.6 ? '#38241a' : noise(x / 3, y / 3) > 0.62 ? '#6a4c36' : '#5e4230'); }

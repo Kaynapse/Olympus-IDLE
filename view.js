@@ -808,7 +808,7 @@ Object.assign(Play.prototype, {
       s.img.setVisible(this.inside(e, 34));
       const hot = winding && Math.sin(t * (soft ? 6 : 18)) > 0, white = e.flash > 0 && !soft;
       const mode = white ? 'w' : e.flash > 0 ? 'p' : hot || (s.k === 'head' && e.atk < 0.35) ? 'g' : e.slow > 0 ? 's' : '';
-      if (mode !== s.mode) { s.mode = mode; s.img.setTintMode(white ? Phaser.TintModes.FILL : Phaser.TintModes.MULTIPLY).setTint({ w: 0xfff8e4, p: 0xffd0c0, g: 0xffd070, s: 0xb8dce0, '': 0xffffff }[mode]); }
+      if (mode !== s.mode) { s.mode = mode; s.img.setTintMode(white ? Phaser.TintModes.FILL : Phaser.TintModes.MULTIPLY).setTint({ w: 0xfff8e4, p: 0xffd0c0, g: 0xffd070, s: 0xc8ae8c, '': 0xffffff }[mode]); }
       if (s.bar) { s.big = e.type === 'brute'; s.hurt = (s.big || e.hp < e.maxHp) && s.img.visible; s.bar.setPosition(Math.round(x) - e.r, Math.round(y) - e.r - 14).setScale(Math.max(2, Math.round(e.r * 2 * Math.max(0, e.hp / e.maxHp))), 2); s.barBg.setPosition(s.bar.x - 1, s.bar.y - 1); }
       if (s.ring) {
         const f = e.immune ? 8 : e.shield > 0 ? Math.max(1, Math.ceil(e.shield / e.shieldMax * 8)) : 0; s.ring.setVisible(f > 0 && s.img.visible);
