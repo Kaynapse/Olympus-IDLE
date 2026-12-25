@@ -204,7 +204,7 @@ Object.assign(Play.prototype, {
     // everything in here shakes together
     const w = this.world = this.add.container(0, AY).setDepth(5), layer = () => { const c = this.add.container(0, 0); w.add(c); return c; };
     this.floor = this.pic(w, -16, -16, 'arena').setOrigin(0);
-    this.gCrowd = layer(); this.gRing = layer(); this.gShade = layer(); this.gNeck = layer(); this.gMen = layer(); this.gFx = layer();
+    this.gCrowd = layer(); this.gRing = layer(); this.gShade = layer(); this.gNeck = layer(); this.gMen = layer(); this.gBars = layer(); this.gPals = layer(); this.gHero = layer(); this.gFx = layer();   // enemies, their health, allies, the hero on top
     const A = CFG.arena;
     this.fans = ART.fans.map(([x, y, look, t]) => { const d = Math.hypot(A.x - x * 2, A.y - y * 2); return { img: this.pic(this.gCrowd, x * 2, y * 2, `fan${look}_${t}_0`), n: `fan${look}_${t}_`, x: x * 2, y: y * 2, ix: Math.round((A.x - x * 2) / d) * 2, iy: Math.round((A.y - y * 2) / d) * 2, a: Math.atan2(y * 2 - A.y, x * 2 - A.x), ph: rnd(0, 9), sp: rnd(1.5, 4), mood: Math.random(), pose: 0, up: 0 }; });
     this.flags = [[76, 18, 'red'], [176, 6, 'blue'], [352, 6, 'gold'], [452, 18, 'red'], [12, 408, 'gold'], [514, 408, 'blue'], [70, 458, 'red'], [456, 458, 'gold']].map(([x, y, c], i) => ({ img: this.pic(this.gCrowd, x, y, `flag_${c}_0`), c, i }));
@@ -212,11 +212,11 @@ Object.assign(Play.prototype, {
     this.closeRing = this.ringPic('close', CFG.hype.closeZone, 4, '#c84c38', 1).setAlpha(0.8);
     this.gRing.add([this.closeRing, this.rangeRing]);
     this.shade = (k, x, y) => this.pic(this.gShade, x, y + SHADE[k], 'shade_' + k);   // all shadows lie under all fighters
-    this.hero = this.pic(this.gMen, HC.x, HC.y, 'hero_0_0'); this.shade('hero', HC.x, HC.y);
-    this.allies = Object.fromEntries(Object.entries(CFG.warriors.k).map(([k, a]) => [k, { a, look: { net: 'net', shield: 'guard', wolf: 'beast' }[k], img: this.pic(this.gMen, a.x, a.y, 'net_0_0'), act: 0, ox: 0, oy: 0 }]));
+    this.pic(this.gHero, HC.x, HC.y + 4, 'halo').setAlpha(0.85); this.hero = this.pic(this.gHero, HC.x, HC.y, 'hero_0_0'); this.shade('hero', HC.x, HC.y);
+    this.allies = Object.fromEntries(Object.entries(CFG.warriors.k).map(([k, a]) => [k, { a, look: { net: 'net', shield: 'guard', wolf: 'beast' }[k], img: this.pic(this.gPals, a.x, a.y, 'net_0_0'), act: 0, ox: 0, oy: 0 }]));
     for (const o of Object.values(this.allies)) o.lv = this.txt(this.gRing, o.a.x + (o.look === 'guard' ? 38 : 0), o.a.y + (o.look === 'guard' ? 8 : 32), '', 30, INK, 0.5).setAlpha(0.6);
     for (const o of Object.values(this.allies)) o.shade = this.shade(o.look, o.a.x, o.a.y);
-    this.wolf = { img: this.pic(this.gMen, 0, 0, 'wolf_0_0'), shade: this.shade('wolf', 0, 0), x: this.allies.wolf.a.x + 34, y: this.allies.wolf.a.y + 14, run: null };
+    this.wolf = { img: this.pic(this.gPals, 0, 0, 'wolf_0_0'), shade: this.shade('wolf', 0, 0), x: this.allies.wolf.a.x + 34, y: this.allies.wolf.a.y + 14, run: null };
     this.bits = Array.from({ length: 140 }, () => ({ img: this.px(this.gFx, 0, 0, 4, 4, 0xffffff).setVisible(false), life: 0 }));   // small square bits, reused
     this.bitAt = 0;
 
