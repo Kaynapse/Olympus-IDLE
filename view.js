@@ -75,6 +75,7 @@ Object.assign(Play.prototype, {
     this.tweens.timeScale = SPEED;   // arrows and coins must keep up with ?speed
     this.relayout();
     this.enterStage();
+    if (JUMP && JUMP_TO && !JUMPS[QS.get('jump')]) this.note('Started from nearest save: stage ' + JUMP_FROM);
     this.applyAway();
     this.time.addEvent({ delay: CFG.save.everyS * 1000, loop: true, callback: () => this.saveGame() });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.saveGame(); else this.applyAway(); });

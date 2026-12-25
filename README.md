@@ -12,6 +12,6 @@ Idle arena defence prototype ("Rome 4"). Plain JavaScript and Phaser 4.3.0 from 
 - Arena shape: `CFG.arena` in `game.js` and `R, RY, CY, N` in `tools/bake-art.js` must match.
 - `NOTES.md`: design history, playtest feedback and open questions. It mentions earlier prototypes that are not in this repo.
 
-Handy addresses: `?speed=5` fast-forwards, `?jump=10` to `?jump=200` (steps of 10), `?jump=open` (all trials unlocked) or `?jump=won` (all trials won) starts later without touching your save. The menu has these too, under "Jump to a stage", `?swarm=30` keeps 30 enemies alive to test readability (works with `?jump=`, saves nothing), `?away=120` pretends you left for 120 minutes.
+Handy addresses: `?speed=5` fast-forwards, `?jump=98` (any stage; saves exist for every 10th up to 200, others use the nearest), `?jump=open` (all trials unlocked) or `?jump=won` (all trials won) starts later without touching your save. The menu has these too, under "Jump to a stage", `?swarm=30` keeps 30 enemies alive to test readability (works with `?jump=`, saves nothing), `?away=120` pretends you left for 120 minutes.
 
 Saves live in each browser, so progress does not move between devices.

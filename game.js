@@ -208,7 +208,9 @@ const UP_BY = Object.fromEntries(UP.map((u) => [u.k, u]));
 // ---------- save ----------
 const KEY = 'odyssey-rome4';
 // ?jump=50 starts from a save the simulator had at that stage (jumps.js). It never touches your real save.
-const JUMP = JUMPS[QS.get('jump')];
+// Any stage works: one without its own save borrows the nearest one.
+const JUMP_TO = +QS.get('jump') || 0, JUMP_FROM = Object.keys(JUMPS).filter((k) => +k).sort((a, b) => Math.abs(a - JUMP_TO) - Math.abs(b - JUMP_TO))[0];
+const JUMP = JUMPS[QS.get('jump')] || (JUMP_TO > 0 && JUMP_FROM ? { ...JUMPS[JUMP_FROM], stage: Math.round(JUMP_TO), best: Math.round(JUMP_TO) } : undefined);
 // ?swarm=30 keeps 30 enemies alive to test how readable a crowd is: the hero can't die, the stage stands still, nothing is saved
 const SWARM = +QS.get('swarm') || 0;
 let wiped = !!JUMP || !!SWARM;
