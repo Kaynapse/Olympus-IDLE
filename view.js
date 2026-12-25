@@ -386,7 +386,7 @@ Object.assign(Play.prototype, {
     this.men.delete(e);
     if (s) {   // falls away from the arrow and fades
       const far = big ? 14 : 34;
-      for (const q of [s.shade, s.bar, s.barBg, s.ring, s.web, ...(s.neck || [])]) q?.destroy();
+      for (const q of [s.shade, s.bar, s.barBg, s.ring, s.web, s.net, ...(s.neck || [])]) q?.destroy();
       s.img.setTintMode(Phaser.TintModes.MULTIPLY).setTint(0xc8a890);
       this.gRing.add(s.img);   // under the living
       this.tweens.add({ targets: s.img, x: e.x + s.px + Math.cos(a) * far, y: e.y + s.py + Math.sin(a) * far, rotation: rnd(0.5, 1.1) * (Math.random() < 0.5 ? 1 : -1), scaleX: 1.8, scaleY: 1.7, duration: big ? 500 : 240, ease: 'Quad.easeOut' });
@@ -774,7 +774,7 @@ Object.assign(Play.prototype, {
   // ---------- every frame ----------
   drawMen(dt, rdt) {
     const S = this.S, fall = Math.exp(-14 * rdt), soft = !S.opt.flash, t = this.clock;
-    for (const [e, s] of this.men) if (e.dead || !S.enemies.includes(e)) { for (const q of [s.img, s.shade, s.bar, s.barBg, s.ring, s.web, ...(s.neck || [])]) q?.destroy(); this.men.delete(e); }
+    for (const [e, s] of this.men) if (e.dead || !S.enemies.includes(e)) { for (const q of [s.img, s.shade, s.bar, s.barBg, s.ring, s.web, s.net, ...(s.neck || [])]) q?.destroy(); this.men.delete(e); }
     for (const e of S.enemies) {
       if (e.dead) continue;
       let s = this.men.get(e);
@@ -813,8 +813,9 @@ Object.assign(Play.prototype, {
         const f = e.immune ? 8 : e.shield > 0 ? Math.max(1, Math.ceil(e.shield / e.shieldMax * 8)) : 0; s.ring.setVisible(f > 0 && s.img.visible);
         if (f) s.ring.setFrame(`ring${e.boss ? 'l' : e.type === 'brute' ? 'm' : 's'}_${f}`).setPosition(Math.round(x), Math.round(y)).setScale(e.boss ? 2.4 : 2).setTint(e.immune ? 0xffe6a0 : 0xffffff);
       }
-      if (e.slow > 0 && !s.web) s.web = this.pic(this.gMen, 0, 0, 'net_1x');
+      if (e.slow > 0 && !s.web) { s.web = this.pic(this.gMen, 0, 0, 'net_1x'); s.net = this.pic(this.gBars, 0, 0, 'sign_net'); }
       s.web?.setVisible(e.slow > 0).setPosition(Math.round(x), Math.round(y)).setAlpha(0.6);
+      s.net?.setVisible(e.slow > 0 && s.img.visible).setPosition(Math.round(x), Math.round(y) - e.r - 24);
     }
     // the hero
     this.loose -= rdt; this.kick.x *= fall; this.kick.y *= fall;

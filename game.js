@@ -52,7 +52,7 @@ const CFG = {
     // cheap = price of an upgrade group = enemies arrive in lines of this many; runners = share of runners
     // gift = after each kill choose extra gold (x the kill's gold) or healing (share of max HP)
     // waves = one per stage, in turn; the shop is open only between them; interest = growth of unspent gold per wave
-    // closeHype / farHype = crowd per kill inside / outside the red ring; hitHype = crowd when you are hit
+    // closeHype / farHype = crowd per kill inside / outside closeZone; hitHype = crowd when you are hit
     // shield = hits the first of each group takes for everyone within guard px, + shieldPer per stage
     t: {
       string:   { name: 'BROKEN STRING',   at: 30,  goal: 20, rule: 'Weak hits, but crits pierce', win: 'Auto-buys both crits', ban: ['spd'], auto: ['critC', 'critD'],
