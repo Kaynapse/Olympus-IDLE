@@ -374,7 +374,7 @@ class Play extends Phaser.Scene {
   // a place just outside a gate, a little to the left or right of its middle
   gateSpot(r, n = Math.floor(Math.random() * CFG.arena.gates.length)) {
     const A = CFG.arena, a = A.gates[n] * Math.PI / 180, side = n || r < 40 ? rnd(-14, 14) : 0;
-    const pow = (v, n) => Math.sign(v) * Math.abs(v) ** n, c = pow(Math.cos(a), 2 / A.n), s = pow(Math.sin(a), 2 / A.n);
+    const pow = (v, n) => Math.sign(v) * Math.abs(v) ** n, c = pow(+Math.cos(a).toFixed(9), 2 / A.n), s = pow(Math.sin(a), 2 / A.n);
     const nx = pow(c, A.n - 1) / A.r, ny = pow(s, A.n - 1) / A.ry, l = Math.hypot(nx, ny), ux = nx / l, uy = ny / l;   // straight out of the wall
     return { x: A.x + c * A.r + ux * r - uy * side, y: A.y + s * A.ry + uy * r + ux * side };
   }
