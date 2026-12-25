@@ -42,10 +42,6 @@ function fig(p, layers, cx, cy, ang = 0, s = 1, o = {}) {
     for (const l of layers) { const v = l.f(a, b); if (v > z) { z = v; L = l; } }
     if (L) hit[j * n + i] = { z, L, a, b };
   }
-  // a soft oval on the ground under a fighter, always lying the same way: half width, half height
-  if (o.oval) for (let [rx, ry] = o.oval, y = -ry; y <= ry; y++) for (let x = -rx; x <= rx; x++) {
-    const q = Math.hypot(x / rx, y / ry); if (q <= 1) p.set(cx + x, cy + Math.round(ry * 0.5) + y, '#1a1008', q > 0.82 ? 56 : 104);
-  }
   const len = o.shadow ?? 6;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (hit[j * n + i]) for (let t = 1; t <= len; t++) {
     const x = cx - R + i + Math.round(t * 0.8), y = cy - R + j + t, k = p.at(x, y); if (k >= 0 && !p.d[k + 3]) p.set(x, y, '#2a1a10', 52);

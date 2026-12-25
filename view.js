@@ -15,6 +15,7 @@ const facing = (x, y, tx, ty) => Math.atan2(tx - x, -(ty - y));
 const fitH = () => { const g = document.getElementById('game'), w = g.clientWidth || 540, h = g.clientHeight || 1170; return w > h * 0.72 ? 1170 : clamp(Math.round(270 * h / w) * 2, 1060, 1300); };
 
 // how the stands behave: which share of them bobs, claps and waves, and how fast. Silent, then one line per crowd tier, then the full ROAR
+const SHADE = { hero: 12, net: 8, guard: 8, beast: 8, wolf: 8, foe: 8, run: 8, giant: 12, boss: 14, hydra: 18, head: 7 };   // how far below the middle a shadow lies
 const CHEER = [[0, 0, 0, 1], [0.25, 0, 0, 1], [0.6, 0.25, 0, 1.2], [0.85, 0.6, 0.25, 1.5], [1, 0.9, 0.6, 1.9], [1, 1, 1, 2.4]];
 
 Object.assign(Play.prototype, {
@@ -203,17 +204,19 @@ Object.assign(Play.prototype, {
     // everything in here shakes together
     const w = this.world = this.add.container(0, AY).setDepth(5), layer = () => { const c = this.add.container(0, 0); w.add(c); return c; };
     this.floor = this.pic(w, -16, -16, 'arena').setOrigin(0);
-    this.gCrowd = layer(); this.gRing = layer(); this.gNeck = layer(); this.gMen = layer(); this.gFx = layer();
+    this.gCrowd = layer(); this.gRing = layer(); this.gShade = layer(); this.gNeck = layer(); this.gMen = layer(); this.gFx = layer();
     const A = CFG.arena;
     this.fans = ART.fans.map(([x, y, look, t]) => { const d = Math.hypot(A.x - x * 2, A.y - y * 2); return { img: this.pic(this.gCrowd, x * 2, y * 2, `fan${look}_${t}_0`), n: `fan${look}_${t}_`, x: x * 2, y: y * 2, ix: Math.round((A.x - x * 2) / d) * 2, iy: Math.round((A.y - y * 2) / d) * 2, a: Math.atan2(y * 2 - A.y, x * 2 - A.x), ph: rnd(0, 9), sp: rnd(1.5, 4), mood: Math.random(), pose: 0, up: 0 }; });
     this.flags = [[76, 18, 'red'], [176, 6, 'blue'], [352, 6, 'gold'], [452, 18, 'red'], [12, 408, 'gold'], [514, 408, 'blue'], [70, 458, 'red'], [456, 458, 'gold']].map(([x, y, c], i) => ({ img: this.pic(this.gCrowd, x, y, `flag_${c}_0`), c, i }));
     this.rangeRing = this.ringPic('range', CFG.weapons.bow.range, 7, '#f4ecd4', 8).setAlpha(0.75);
     this.closeRing = this.ringPic('close', CFG.hype.closeZone, 4, '#c84c38', 1).setAlpha(0.8);
     this.gRing.add([this.closeRing, this.rangeRing]);
-    this.hero = this.pic(this.gMen, HC.x, HC.y, 'hero_0_0');
+    this.shade = (k, x, y) => this.pic(this.gShade, x, y + SHADE[k], 'shade_' + k);   // all shadows lie under all fighters
+    this.hero = this.pic(this.gMen, HC.x, HC.y, 'hero_0_0'); this.shade('hero', HC.x, HC.y);
     this.allies = Object.fromEntries(Object.entries(CFG.warriors.k).map(([k, a]) => [k, { a, look: { net: 'net', shield: 'guard', wolf: 'beast' }[k], img: this.pic(this.gMen, a.x, a.y, 'net_0_0'), act: 0, ox: 0, oy: 0 }]));
     for (const o of Object.values(this.allies)) o.lv = this.txt(this.gRing, o.a.x + (o.look === 'guard' ? 38 : 0), o.a.y + (o.look === 'guard' ? 8 : 32), '', 30, INK, 0.5).setAlpha(0.6);
-    this.wolf = { img: this.pic(this.gMen, 0, 0, 'wolf_0_0'), x: this.allies.wolf.a.x + 34, y: this.allies.wolf.a.y + 14, run: null };
+    for (const o of Object.values(this.allies)) o.shade = this.shade(o.look, o.a.x, o.a.y);
+    this.wolf = { img: this.pic(this.gMen, 0, 0, 'wolf_0_0'), shade: this.shade('wolf', 0, 0), x: this.allies.wolf.a.x + 34, y: this.allies.wolf.a.y + 14, run: null };
     this.bits = Array.from({ length: 140 }, () => ({ img: this.px(this.gFx, 0, 0, 4, 4, 0xffffff).setVisible(false), life: 0 }));   // small square bits, reused
     this.bitAt = 0;
 
@@ -360,15 +363,15 @@ Object.assign(Play.prototype, {
   fxShot(t, n, land) {
     const a = this.aim = facing(HC.x, HC.y, t.x, t.y), ux = Math.sin(a), uy = -Math.cos(a), i = Math.round(a / TAU * 32);
     this.loose = 0.09; this.kick.x = -ux * 4; this.kick.y = -uy * 4;
-    const ar = this.pic(this.gFx, HC.x + ux * 26, HC.y + uy * 26, 'arrow_' + ((i % 32) + 32) % 32);
+    const to = this.spot(t), ar = this.pic(this.gFx, HC.x + ux * 26, HC.y + uy * 26, 'arrow_' + ((i % 32) + 32) % 32);
     if (n > 1.5) ar.setTint(0xffe08a);
-    this.tweens.add({ targets: ar, x: t.x - ux * 12, y: t.y - uy * 12, duration: CFG.feel.arrowMs, onComplete: () => { ar.destroy(); land(); } });
+    this.tweens.add({ targets: ar, x: to.x - ux * 12, y: to.y - uy * 12, duration: CFG.feel.arrowMs, onComplete: () => { ar.destroy(); land(); } });
   },
   fxHit(e, crit) {
     const s = this.men.get(e), a = Math.atan2(e.y - HC.y, e.x - HC.x), f = CFG.feel;
     e.flash = f.flashS;
     if (s) { const k = e.boss ? 2 : e.type === 'brute' ? 3 : 5; s.ox = Math.cos(a) * k * (crit ? 1.8 : 1); s.oy = Math.sin(a) * k * (crit ? 1.8 : 1); s.sq = crit ? 0.22 : 0.1; }
-    const x = e.x - Math.cos(a) * e.r * 0.6, y = e.y - Math.sin(a) * e.r * 0.6;
+    const p = this.spot(e), x = p.x - Math.cos(a) * e.r * 0.6, y = p.y - Math.sin(a) * e.r * 0.6;
     if (crit && performance.now() - (this.starAt || 0) > 70) { this.starAt = performance.now(); this.flip('hit', 4, this.gFx, x, y, 22); this.spray(x, y, a, 0.7, 5, 230, [0xf2d27a, 0xfff6d8]); }
     else this.spray(x, y, a + Math.PI, 0.9, 2, 120, [0xece2c4, 0xd9c8a2]);
   },
@@ -382,10 +385,10 @@ Object.assign(Play.prototype, {
     this.men.delete(e);
     if (s) {   // falls away from the arrow and fades
       const far = big ? 14 : 34;
-      for (const q of [s.bar, s.barBg, s.ring, s.web, ...(s.neck || [])]) q?.destroy();
+      for (const q of [s.shade, s.bar, s.barBg, s.ring, s.web, ...(s.neck || [])]) q?.destroy();
       s.img.setTintMode(Phaser.TintModes.MULTIPLY).setTint(0xc8a890);
       this.gRing.add(s.img);   // under the living
-      this.tweens.add({ targets: s.img, x: e.x + Math.cos(a) * far, y: e.y + Math.sin(a) * far, rotation: rnd(0.5, 1.1) * (Math.random() < 0.5 ? 1 : -1), scaleX: 1.8, scaleY: 1.7, duration: big ? 500 : 240, ease: 'Quad.easeOut' });
+      this.tweens.add({ targets: s.img, x: e.x + s.px + Math.cos(a) * far, y: e.y + s.py + Math.sin(a) * far, rotation: rnd(0.5, 1.1) * (Math.random() < 0.5 ? 1 : -1), scaleX: 1.8, scaleY: 1.7, duration: big ? 500 : 240, ease: 'Quad.easeOut' });
       this.tweens.add({ targets: s.img, alpha: 0, delay: big ? 900 : 260, duration: big ? 500 : 260, onComplete: () => s.img.destroy() });
     }
     this.flip('dust', 5, this.gFx, e.x, e.y + 6, big ? 9 : 15, big ? 6 : e.type === 'brute' ? 4 : 2);
@@ -752,16 +755,16 @@ Object.assign(Play.prototype, {
   // ---------- every frame ----------
   drawMen(dt, rdt) {
     const S = this.S, fall = Math.exp(-14 * rdt), soft = !S.opt.flash, t = this.clock;
-    for (const [e, s] of this.men) if (e.dead || !S.enemies.includes(e)) { for (const q of [s.img, s.bar, s.barBg, s.ring, s.web, ...(s.neck || [])]) q?.destroy(); this.men.delete(e); }
+    for (const [e, s] of this.men) if (e.dead || !S.enemies.includes(e)) { for (const q of [s.img, s.shade, s.bar, s.barBg, s.ring, s.web, ...(s.neck || [])]) q?.destroy(); this.men.delete(e); }
     for (const e of S.enemies) {
       if (e.dead) continue;
       let s = this.men.get(e);
       if (!s) {
         const k = e.boss ? (e.hydra ? 'hydra' : 'boss') : LOOK[e.type];
-        s = { k, img: this.pic(this.gMen, e.x, e.y, k + '_0_0'), ph: rnd(0, 4), ox: 0, oy: 0, sq: 0, x: e.x, y: e.y };
+        s = { k, img: this.pic(this.gMen, e.x, e.y, k + '_0_0'), ph: rnd(0, 4), ox: 0, oy: 0, sq: 0, x: e.x, y: e.y, px: 0, py: 0, tight: 0, id: this.manId = (this.manId || 0) + 1, foot: e.y, shade: this.shade(k, e.x, e.y) };
         if (!e.boss) { s.barBg = this.px(this.gFx, 0, 0, e.r * 2 + 4, 8, 0x2b1d1a).setVisible(false); s.bar = this.px(this.gFx, 0, 0, e.r * 2, 4, 0xc84c38).setVisible(false); }
         if (e.type === 'head') { s.neck = Array.from({ length: 7 }, () => this.pic(this.gNeck, 0, 0, 'neck')); s.grow = 0; }
-        if (e.shield > 0 || e.boss || this.rule().charges) s.ring = this.pic(this.gFx, 0, 0, 'rings_8').setVisible(false);
+        if (e.shield > 0 || e.boss || this.rule().charges) s.ring = this.pic(this.gMen, 0, 0, 'rings_8').setVisible(false);
         this.men.set(e, s);
       }
       s.ox *= fall; s.oy *= fall; s.sq *= fall;
@@ -777,6 +780,8 @@ Object.assign(Play.prototype, {
         x = b.x + (x - b.x) * q + sway; y = b.y + (y - b.y) * q;
         s.neck.forEach((n, i) => { const u = (i + 1) / 9; n.setPosition(b.x + (x - b.x) * u + Math.sin(u * 3.1) * sway, b.y + (y - b.y) * u); });
       }
+      x += s.px; y += s.py;
+      s.shade.setPosition(Math.round(x), Math.round(y) + SHADE[s.k]).setVisible(this.inside(e, 34));
       x += s.ox; y += s.oy;
       const n = turn(s.k, a), last = s.k === 'hydra' ? STEP[Math.floor(s.ph) % 4] : e.strike > 0 || e.dash ? (s.k === 'head' ? 1 : 3) : s.k === 'head' ? (e.atk < 0.3 ? 1 : 0) : e.go ? STEP[Math.floor(s.ph) % 4] : 0;
       s.img.setFrame(`${s.k}_${n}_${last}`).setPosition(Math.round(x), Math.round(y)).setScale(2 * (1 + s.sq), 2 * (1 - s.sq * 0.7));
@@ -789,7 +794,7 @@ Object.assign(Play.prototype, {
         const f = e.immune ? 8 : e.shield > 0 ? Math.max(1, Math.ceil(e.shield / e.shieldMax * 8)) : 0; s.ring.setVisible(f > 0 && s.img.visible);
         if (f) s.ring.setFrame(`ring${e.boss ? 'l' : e.type === 'brute' ? 'm' : 's'}_${f}`).setPosition(Math.round(x), Math.round(y)).setScale(e.boss ? 2.4 : 2).setTint(e.immune ? 0xffe6a0 : 0xffffff);
       }
-      if (e.slow > 0 && !s.web) s.web = this.pic(this.gFx, 0, 0, 'net_1x');
+      if (e.slow > 0 && !s.web) s.web = this.pic(this.gMen, 0, 0, 'net_1x');
       s.web?.setVisible(e.slow > 0).setPosition(Math.round(x), Math.round(y)).setAlpha(0.6);
     }
     // the hero
@@ -803,21 +808,58 @@ Object.assign(Play.prototype, {
     if (hm !== this.heroMode) { this.heroMode = hm; this.hero.setTintMode(hm === 'r' ? Phaser.TintModes.FILL : Phaser.TintModes.MULTIPLY).setTint({ r: 0xff7a60, p: 0xffb0a0, g: 0xffecb0, '': 0xffffff }[hm]); }
     // warriors
     for (const [k, o] of Object.entries(this.allies)) {
-      const on = !S.trial && S.team[k] > 0; o.img.setVisible(on); o.lv.setVisible(on);
-      if (k === 'wolf') this.wolf.img.setVisible(on);
+      const on = !S.trial && S.team[k] > 0; o.img.setVisible(on); o.lv.setVisible(on); o.shade.setVisible(on);
+      if (k === 'wolf') { this.wolf.img.setVisible(on); this.wolf.shade.setVisible(on); }
       if (!on) continue;
       if (o.lvWas !== S.team[k]) { o.lvWas = S.team[k]; o.lv.setText(roman(S.team[k])); }
       o.act -= rdt; o.ox *= Math.exp(-8 * rdt); o.oy *= Math.exp(-8 * rdt);
       const f = near ? facing(o.a.x, o.a.y, near.x, near.y) : 0; o.face = o.act > 0 ? o.face : f;
-      o.img.setFrame(`${o.look}_${turn(o.look, o.face || 0)}_${o.act > 0 ? 1 : 0}`).setPosition(Math.round(o.a.x + o.ox), Math.round(o.a.y + o.oy));
+      o.img.setFrame(`${o.look}_${turn(o.look, o.face || 0)}_${o.act > 0 ? 1 : 0}`).setPosition(Math.round(o.a.x + o.ox), Math.round(o.a.y + o.oy)); o.shade.setPosition(o.img.x, o.img.y + SHADE[o.look]);
     }
     const w = this.wolf, hx = this.allies.wolf.a.x + 34, hy = this.allies.wolf.a.y + 14;
     let wa = near ? facing(w.x, w.y, near.x, near.y) : 0, wf = 0;
     if (w.run) { const r = w.run; r.t += rdt * SPEED; const q = r.t < 0.16 ? r.t / 0.16 : Math.max(0, 1 - (r.t - 0.22) / 0.5), k = r.t >= 0.16 && r.t < 0.22 ? 1 : q, bx = r.t < 0.16 ? r.fx : hx, by = r.t < 0.16 ? r.fy : hy; w.x = bx + (r.x - bx) * k; w.y = by + (r.y - by) * k; wa = r.t < 0.2 ? facing(bx, by, r.x, r.y) : facing(r.x, r.y, hx, hy); wf = r.t > 0.14 && r.t < 0.24 ? 3 : STEP[Math.floor(t * 18) % 4]; if (r.t > 0.72) w.run = null; }
     else { w.x = hx; w.y = hy; }
-    w.img.setFrame(`wolf_${turn('wolf', wa)}_${wf}`).setPosition(Math.round(w.x), Math.round(w.y));
-    this.gMen.list.sort((a, b) => (a === this.hero) - (b === this.hero) || a.y - b.y);   // the hero stays visible in a crowd
+    w.img.setFrame(`wolf_${turn('wolf', wa)}_${wf}`).setPosition(Math.round(w.x), Math.round(w.y)); w.shade.setPosition(w.img.x, w.img.y + SHADE.wolf);
+    this.squeeze(rdt);
+    // lower on the screen = in front. The feet must move 12 px before the order changes, so neighbours never flicker
+    const row = [...this.men.values()];
+    for (const s of row) { const y = s.y + s.py + s.r / 2; if (Math.abs(y - s.foot) > 12) s.foot = y; }
+    row.sort((a, b) => a.foot - b.foot || a.id - b.id).forEach((s, i) => { s.img.ord = i * 3; if (s.ring) s.ring.ord = i * 3 + 1; if (s.web) s.web.ord = i * 3 + 2; });
+    this.gMen.list.sort((a, b) => (a.ord ?? 1e6) - (b.ord ?? 1e6));
   },
+  // A crowd presses together but nobody stands fully inside someone else. Only the picture moves: the rules keep their own places, so this never changes a fight.
+  squeeze(dt) {
+    const L = [...this.men].filter(([e]) => !e.dead && e.type !== 'head'), back = Math.exp(-4 * dt), f = Math.min(0.5, 10 * dt), t = this.clock;
+    if (this.paused) return;
+    for (const [e, s] of L) {
+      s.tight = Math.max(0, s.tight - dt); s.r = e.r;
+      let tx = 0, ty = 0;
+      if (s.tight && !e.boss) {   // blocked: sways on the spot and now and then throws its weight at the hero
+        const d = Math.hypot(HC.x - e.x, HC.y - e.y) || 1, w = 2.6 + s.id % 5 * 0.35, shove = Math.max(0, Math.sin(t * w * 0.5 + s.id * 2.4)) ** 8 * 9;
+        tx = Math.sin(t * w + s.id) * 3 + (HC.x - e.x) / d * shove; ty = Math.cos(t * w * 0.8 + s.id * 1.7) * 2 + (HC.y - e.y) / d * shove;
+      }
+      s.px = tx + (s.px - tx) * back; s.py = ty + (s.py - ty) * back;
+    }
+    for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
+      const [a, p] = L[i], [b, q] = L[j], want = (a.r + b.r) * 0.85;
+      let dx = b.x + q.px - a.x - p.px, dy = b.y + q.py - a.y - p.py;
+      if (Math.abs(dx) >= want || Math.abs(dy) >= want) continue;
+      let d = Math.hypot(dx, dy); if (d >= want) continue;
+      if (d < 1) { dx = Math.cos(q.id * 2.4); dy = Math.sin(q.id * 2.4); d = 1; }
+      const m = (want - d) / d * f, pa = a.boss ? 0 : b.boss ? 1 : b.r * b.r / (a.r * a.r + b.r * b.r);   // giants give way less
+      p.px -= dx * m * pa; p.py -= dy * m * pa; q.px += dx * m * (1 - pa); q.py += dy * m * (1 - pa);
+      p.tight = q.tight = 0.4;
+    }
+    for (const [e, s] of L) if (!e.boss) {
+      const x = e.x + s.px - HC.x, y = e.y + s.py - HC.y, d = Math.hypot(x, y) || 1, min = Math.min(e.r + 18, Math.hypot(e.x - HC.x, e.y - HC.y));
+      if (d < min) { s.px += x / d * (min - d); s.py += y / d * (min - d); }   // not into the hero
+      const far = Math.hypot(s.px, s.py), max = 30; if (far > max) { s.px *= max / far; s.py *= max / far; }
+      if (this.inside(e, -14) && !this.inside({ x: e.x + s.px, y: e.y + s.py }, -14)) { s.px *= 0.7; s.py *= 0.7; }
+    }
+  },
+  // where an enemy is drawn
+  spot(e) { const s = this.men.get(e); return { x: e.x + (s?.px || 0), y: e.y + (s?.py || 0) }; },
   drawCrowd(rdt) {
     this.party -= rdt; this.gasp -= rdt;
     if ((this.crowdT -= rdt) > 0) return;

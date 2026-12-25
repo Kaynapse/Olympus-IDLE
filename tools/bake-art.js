@@ -53,8 +53,13 @@ const MAN = {
 // name: size, half width of the ground shadow, angles, has a walk
 const WHO = { hero: [1.12, 12, 32, 0], foe: [1, 11, 24, 1], run: [0.94, 10, 24, 1], giant: [1.3, 16, 24, 1], boss: [1.55, 19, 24, 1], hydra: [1.75, 24, 24, 1], head: [1.25, 9, 24, 0], net: [1, 11, 24, 0], guard: [1, 11, 24, 0], beast: [1, 11, 24, 0], wolf: [1.05, 11, 24, 1] };
 for (const [k, [s, sh, turns, walks]] of Object.entries(WHO)) for (let t = 0; t < turns; t++) {
+  if (!t) {   // a soft oval shadow, its own picture so it can lie under everyone
+    const ry = Math.round(sh * 0.75), p = new Px(2 * sh + 1, 2 * ry + 1);
+    for (let y = -ry; y <= ry; y++) for (let x = -sh; x <= sh; x++) { const q = Math.hypot(x / sh, y / ry); if (q <= 1) p.set(sh + x, ry + y, '#1a1008', q > 0.82 ? 56 : 104); }
+    add('shade_' + k, p);
+  }
   const poses = walks ? [[0, 0], [1, 0], [-1, 0], [0, 1]] : [[0, 0], [0, 1]];
-  poses.forEach(([st, a], i) => { const R = Math.ceil(23 * s) + 2, p = new Px(2 * R + 1, 2 * R + 1); fig(p, MAN[k](st, a), R, R, t / turns * PI * 2, s, { r: 23, shadow: 0, oval: [sh, Math.round(sh * 0.75)], out: '#1a1008' }); add(`${k}_${t}_${i}`, p); });
+  poses.forEach(([st, a], i) => { const R = Math.ceil(23 * s) + 2, p = new Px(2 * R + 1, 2 * R + 1); fig(p, MAN[k](st, a), R, R, t / turns * PI * 2, s, { r: 23, shadow: 0, out: '#1a1008' }); add(`${k}_${t}_${i}`, p); });
 }
 
 // ---------- the crowd ----------
