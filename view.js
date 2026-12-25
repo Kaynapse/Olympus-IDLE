@@ -232,8 +232,9 @@ Object.assign(Play.prototype, {
     return null;
   },
   touch(p) {
-    if (this.finger) this.release(null);
-    const b = this.hits(p), L = this.lists[this.S.tab];
+    if (this.finger) this.release({ id: this.finger.id });   // a second thumb: the first tap still counts
+    const L = this.lists[this.S.tab], gliding = Math.abs(this.fling || 0) > 1 && !this.modals.length && p.y > L.top;
+    const b = gliding ? null : this.hits(p);   // a tap on a gliding list only stops it
     this.fling = 0;
     this.finger = { id: p.id, b, y: p.y, y0: p.y, x0: p.x, list: !this.modals.length && p.y > L.top ? L : null, at: performance.now() + 380, run: this.S.run, t: performance.now(), v: 0 };
     b?.press(true);
@@ -251,10 +252,11 @@ Object.assign(Play.prototype, {
   release(p) {
     const f = this.finger;
     if (!f || (p && p.id !== f.id)) return;
+    if (p?.wasCanceled) p = null;   // the phone took the finger away
     this.finger = null;
     f.b?.press(false);
     if (p && f.moved) this.fling = performance.now() - f.t < 80 ? f.v * 16 : 0;
-    if (p && f.b && !f.held && !f.b.hidden) { this.buzz(8); f.b.cb(f.b); }
+    if (p && f.b && !f.held && !f.b.hidden && f.run === this.S.run) { this.buzz(8); f.b.cb(f.b); }
   },
   // holding a row keeps buying it; stops when the run changes, so a trial ending can't spend your main gold
   holdTick() {
@@ -431,13 +433,13 @@ Object.assign(Play.prototype, {
     return t;
   },
   coin(x, y, amount, delay) {
-    const run = this.S.run, c = this.pic(null, x, y + AY, 'coin_0').setDepth(20), a = rnd(0, TAU);
+    const run = this.S.run, main = !this.S.trial, c = this.pic(null, x, y + AY, 'coin_0').setDepth(20), a = rnd(0, TAU);
     this.anims2.push({ img: c, name: 'coin', n: 4, fps: 14, t: rnd(0, 1), loop: true });
     this.tweens.chain({ targets: c, tweens: [
       { x: x + Math.cos(a) * 18, y: y + AY + Math.sin(a) * 12 - 10, delay, duration: 130, ease: 'Quad.easeOut' },
       { x: this.coinPic.x, y: this.coinPic.y, duration: 380, ease: 'Cubic.easeIn', onComplete: () => {
         c.destroy();
-        if (run !== this.S.run) return;   // a coin from the other run
+        if (run !== this.S.run) { if (main) (this.S.main || this.S).gold += amount; return; }   // the run changed while it flew: main gold is kept, trial gold is not
         this.S.gold += amount;
         this.coinPop = 1;
         this.refresh();
@@ -480,6 +482,7 @@ Object.assign(Play.prototype, {
   redraw() {
     const S = this.S, boss = this.isBossStage(), m = this.rule(), hero = S.tab === 'hero', auto = S.trial ? [] : this.automated();
     this.stale = false;
+    if (this.runWas !== S.run) { this.runWas = S.run; this.armed = null; }
     this.floor.setTint(m.tint || 0xffffff);
     this.stageTxt.setText('STAGE ' + S.stage);
     this.killTxt.setText(boss ? 'BOSS' : S.kills + '/' + this.killsNeeded()).setColor(boss ? '#f0a080' : '#d9c8a2');
@@ -696,7 +699,7 @@ Object.assign(Play.prototype, {
         s = { k, img: this.pic(this.gMen, e.x, e.y, k + '_0_0'), ph: rnd(0, 4), ox: 0, oy: 0, sq: 0, x: e.x, y: e.y };
         if (!e.boss) { s.barBg = this.px(this.gFx, 0, 0, e.r * 2 + 4, 8, 0x2b1d1a).setVisible(false); s.bar = this.px(this.gFx, 0, 0, e.r * 2, 4, 0xc84c38).setVisible(false); }
         if (e.type === 'head') { s.neck = Array.from({ length: 7 }, () => this.pic(this.gNeck, 0, 0, 'neck')); s.grow = 0; }
-        if (e.shield > 0 || e.boss) s.ring = this.pic(this.gFx, 0, 0, 'rings_8').setVisible(false);
+        if (e.shield > 0 || e.boss || this.rule().charges) s.ring = this.pic(this.gFx, 0, 0, 'rings_8').setVisible(false);
         this.men.set(e, s);
       }
       s.ox *= fall; s.oy *= fall; s.sq *= fall;
@@ -780,6 +783,7 @@ Object.assign(Play.prototype, {
     for (const q of [this.hpBar.back, this.hpBar.fill, this.hpBar.ghost]) q.y = (q === this.hpBar.back ? HP_Y : HP_Y + 2) + kick;
     if ((this.hpT = (this.hpT || 0) - rdt) <= 0) { this.hpT = 0.1; this.hpTxt.setText(fmt(Math.max(0, Math.ceil(S.hp))) + ' / ' + fmt(Math.round(maxHp))); }
     this.hpTxt.setVisible(!m.hearts).y = HP_Y + 14 + kick;
+    this.hpBar.fill.setVisible(!m.hearts); this.hpBar.ghost.setVisible(!m.hearts);   // red hearts need the dark bar behind them
     this.heartPics.forEach((h, i) => h.setVisible(!!m.hearts && i < S.hearts));
     // coloured edges
     this.hurtGlow = Math.max(0, this.hurtGlow - rdt * 2.6);
@@ -845,6 +849,6 @@ let GAME;
 SHEET.onload = async () => {
   await Promise.race([Promise.all([20, 30, 40].map((s) => document.fonts.load(s + 'px "Jersey 10"'))).catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
   CFG.H = fitH();
-  GAME = new Phaser.Game({ type: Phaser.AUTO, parent: 'game', width: W, height: CFG.H, backgroundColor: '#2b1d1a', pixelArt: true, scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH }, scene: [Play] });
+  GAME = new Phaser.Game({ type: Phaser.AUTO, parent: 'game', width: W, height: CFG.H, backgroundColor: '#2b1d1a', pixelArt: true, input: { activePointers: 2 }, scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH }, scene: [Play] });
 };
 SHEET.src = ART.img;

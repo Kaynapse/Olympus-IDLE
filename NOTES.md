@@ -141,3 +141,4 @@ Pixel art, seen from above, shaded marble. Design: `docs/superpowers/specs/2026-
 - Simulated: stage 200 in about 126 minutes with about 50 deaths, before about 140.
 - The shorter range made Broken String, Giants Only and Glass Gladiator too hard, so their enemies got less HP (and less damage in Broken String).
 - Still open: Silent Crowd is easy, sound, real phone speed.
+- Known: reloading in the middle of a Stampede wave restarts the wave but keeps its gold.

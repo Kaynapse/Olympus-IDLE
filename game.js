@@ -231,12 +231,12 @@ class Play extends Phaser.Scene {
       lv: { dmg: 0, spd: 0, critC: 0, critD: 0, hp: 0, regen: 0 }, roars: 0,
       enemies: [], boss: null, bossT: 0, spawnT: 1,
       cd: 0,
-      hype: 0, tier: 0, roar: 0, hypeIdle: 0, critT: 0, streak: 0, streakT: 0, trial: null, main: null, done: {}, tried: {}, team: { net: 0, shield: 0, wolf: 0 }, tips: {}, stats: false, hearts: 0, safeT: 0, wait: null, sent: 0, run: 0, owed: 0, autoT: 0, auto: {}, hypePulse: 0, tab: 'hero',
+      hype: 0, tier: 0, roar: 0, hypeIdle: 0, critT: 0, streak: 0, streakT: 0, trial: null, main: null, done: {}, tried: {}, team: { net: 0, shield: 0, wolf: 0 }, tips: {}, stats: false, hearts: 0, safeT: 0, wait: null, sent: 0, paid: 0, run: 0, owed: 0, autoT: 0, auto: {}, hypePulse: 0, tab: 'hero',
       trauma: 0, shakeT: 0, stopUntil: 0, stopAt: 0, opt: { shake: 1, flash: 1, buzz: 1 },
       dpsAcc: 0, dps: 0, dpsT: 0, uiT: 0,
     };
     const s = JUMP || loadSave(), S = this.S;
-    for (const k of ['gold', 'stage', 'kills', 'best', 'deaths', 'glory', 't', 'roars', 'trial', 'main', 'done', 'tried', 'tips', 'stats', 'owed']) if (s[k] !== undefined) S[k] = s[k];
+    for (const k of ['gold', 'stage', 'kills', 'best', 'deaths', 'glory', 't', 'roars', 'trial', 'main', 'done', 'tried', 'tips', 'stats', 'owed', 'paid']) if (s[k] !== undefined) S[k] = s[k];
     for (const k of ['lv', 'res', 'b', 'team', 'auto', 'opt']) Object.assign(S[k], s[k]);
     for (const [k, t] of Object.entries(CFG.trials.t)) if (S.done[k] === false) { S.done[k] = true; for (const u of t.auto || []) S.auto[u] = 'OFF'; }   // older saves kept the switch here
     this.lastSeen = FAKE_AWAY ? Date.now() - FAKE_AWAY * 60e3 : s.last;
@@ -245,7 +245,7 @@ class Play extends Phaser.Scene {
     S.hp = S.trial && s.hp > 0 ? s.hp : this.stat('hp');   // reloading must not heal you in a trial
   }
 
-  saveData() { const { gold, stage, kills, best, deaths, glory, t, roars, lv, res, b, trial, main, done, tried, team, tips, stats, hearts, hype, hp, auto, owed, opt } = this.S; return { gold, stage, kills, best, deaths, glory, t, roars, lv, res, b, trial, main, done, tried, team, tips, stats, hearts, hype, hp, auto, owed, opt }; }
+  saveData() { const { gold, stage, kills, best, deaths, glory, t, roars, lv, res, b, trial, main, done, tried, team, tips, stats, hearts, hype, hp, auto, owed, paid, opt } = this.S; return { gold, stage, kills, best, deaths, glory, t, roars, lv, res, b, trial, main, done, tried, team, tips, stats, hearts, hype, hp, auto, owed, paid, opt }; }
 
   stat(k) { return UP_BY[k].val(this.S.lv[k]) * this.metaMul(k); }
   metaMul(k) {
@@ -750,7 +750,7 @@ class Play extends Phaser.Scene {
   switchRun(k, run) {
     const S = this.S;
     this.clearArena();
-    Object.assign(S, run, { trial: k, run: S.run + 1, wait: null, sent: 0, hype: CFG.trials.t[k]?.drain ? CFG.trials.crowdStart : 0, hearts: CFG.trials.t[k]?.hearts || 0, safeT: 0, roar: 0, streak: 0, tab: 'hero', spawnT: 1 });
+    Object.assign(S, run, { trial: k, run: S.run + 1, wait: null, sent: 0, paid: 0, hype: CFG.trials.t[k]?.drain ? CFG.trials.crowdStart : 0, hearts: CFG.trials.t[k]?.hearts || 0, safeT: 0, roar: 0, streak: 0, tab: 'hero', spawnT: 1 });
     S.tier = this.hypeTier();
     S.hp = this.stat('hp');
     this.enterStage();
@@ -802,7 +802,7 @@ class Play extends Phaser.Scene {
     const S = this.S, w = S.wait, m = this.rule();
     if (!w || this.paused) return;
     S.wait = null;
-    if (w.wave) S.gold *= 1 + m.interest;
+    if (w.wave) { if (S.paid !== S.stage) S.gold *= 1 + m.interest; S.paid = S.stage; }   // once per break, also after a reload
     else if (k === 'heal') S.hp += this.stat('hp') * m.gift.heal;   // step() caps it at the maximum
     else S.gold += w.gold;
     this.refresh();
