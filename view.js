@@ -762,7 +762,7 @@ Object.assign(Play.prototype, {
       if (!s) {
         const k = e.boss ? (e.hydra ? 'hydra' : 'boss') : LOOK[e.type];
         s = { k, img: this.pic(this.gMen, e.x, e.y, k + '_0_0'), ph: rnd(0, 4), ox: 0, oy: 0, sq: 0, x: e.x, y: e.y, px: 0, py: 0, tight: 0, id: this.manId = (this.manId || 0) + 1, foot: e.y, shade: this.shade(k, e.x, e.y) };
-        if (!e.boss) { s.barBg = this.px(this.gFx, 0, 0, e.r * 2 + 4, 8, 0x2b1d1a).setVisible(false); s.bar = this.px(this.gFx, 0, 0, e.r * 2, 4, 0xc84c38).setVisible(false); }
+        if (!e.boss) { s.barBg = this.px(this.gBars, 0, 0, e.r * 2 + 2, 4, 0x1a1008).setVisible(false); s.bar = this.px(this.gBars, 0, 0, e.r * 2, 2, 0xe85a40).setVisible(false); }
         if (e.type === 'head') { s.neck = Array.from({ length: 7 }, () => this.pic(this.gNeck, 0, 0, 'neck')); s.grow = 0; }
         if (e.shield > 0 || e.boss || this.rule().charges) s.ring = this.pic(this.gMen, 0, 0, 'rings_8').setVisible(false);
         this.men.set(e, s);
@@ -789,7 +789,7 @@ Object.assign(Play.prototype, {
       const hot = winding && Math.sin(t * (soft ? 6 : 18)) > 0, white = e.flash > 0 && !soft;
       const mode = white ? 'w' : e.flash > 0 ? 'p' : hot || (s.k === 'head' && e.atk < 0.35) ? 'g' : e.slow > 0 ? 's' : '';
       if (mode !== s.mode) { s.mode = mode; s.img.setTintMode(white ? Phaser.TintModes.FILL : Phaser.TintModes.MULTIPLY).setTint({ w: 0xfff8e4, p: 0xffd0c0, g: 0xffd070, s: 0xb8dce0, '': 0xffffff }[mode]); }
-      if (s.bar) { const v = e.hp < e.maxHp; s.bar.setVisible(v); s.barBg.setVisible(v); if (v) { const bx = Math.round(x) - e.r, by = Math.round(y) - e.r - 16; s.barBg.setPosition(bx - 2, by - 2); s.bar.setPosition(bx, by).setScale(Math.max(2, Math.round(e.r * 2 * Math.max(0, e.hp / e.maxHp))), 4); } }
+      if (s.bar) { s.big = e.type === 'brute'; s.hurt = (s.big || e.hp < e.maxHp) && s.img.visible; s.bar.setPosition(Math.round(x) - e.r, Math.round(y) - e.r - 14).setScale(Math.max(2, Math.round(e.r * 2 * Math.max(0, e.hp / e.maxHp))), 2); s.barBg.setPosition(s.bar.x - 1, s.bar.y - 1); }
       if (s.ring) {
         const f = e.immune ? 8 : e.shield > 0 ? Math.max(1, Math.ceil(e.shield / e.shieldMax * 8)) : 0; s.ring.setVisible(f > 0 && s.img.visible);
         if (f) s.ring.setFrame(`ring${e.boss ? 'l' : e.type === 'brute' ? 'm' : 's'}_${f}`).setPosition(Math.round(x), Math.round(y)).setScale(e.boss ? 2.4 : 2).setTint(e.immune ? 0xffe6a0 : 0xffffff);
@@ -821,6 +821,12 @@ Object.assign(Play.prototype, {
     if (w.run) { const r = w.run; r.t += rdt * SPEED; const q = r.t < 0.16 ? r.t / 0.16 : Math.max(0, 1 - (r.t - 0.22) / 0.5), k = r.t >= 0.16 && r.t < 0.22 ? 1 : q, bx = r.t < 0.16 ? r.fx : hx, by = r.t < 0.16 ? r.fy : hy; w.x = bx + (r.x - bx) * k; w.y = by + (r.y - by) * k; wa = r.t < 0.2 ? facing(bx, by, r.x, r.y) : facing(r.x, r.y, hx, hy); wf = r.t > 0.14 && r.t < 0.24 ? 3 : STEP[Math.floor(t * 18) % 4]; if (r.t > 0.72) w.run = null; }
     else { w.x = hx; w.y = hy; }
     w.img.setFrame(`wolf_${turn('wolf', wa)}_${wf}`).setPosition(Math.round(w.x), Math.round(w.y)); w.shade.setPosition(w.img.x, w.img.y + SHADE.wolf);
+    // giants always show their health, others only when hurt and only while it doesn't cover another bar
+    const shown = [], bars = [...this.men].filter(([, s]) => s.bar).sort(([, a], [, b]) => b.big - a.big || a.id - b.id);
+    for (const [e, s] of bars) {
+      const v = s.hurt && (s.big || !shown.some(([o, q]) => Math.abs(q.bar.y - s.bar.y) < 8 && s.bar.x < q.bar.x + o.r * 2 + 6 && q.bar.x < s.bar.x + e.r * 2 + 6));
+      s.bar.setVisible(v); s.barBg.setVisible(v); if (v) shown.push([e, s]);
+    }
     this.squeeze(rdt);
     // lower on the screen = in front. The feet must move 12 px before the order changes, so neighbours never flicker
     const row = [...this.men.values()];
