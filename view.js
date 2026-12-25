@@ -16,6 +16,7 @@ const fitH = () => { const g = document.getElementById('game'), w = g.clientWidt
 
 // how the stands behave: which share of them bobs, claps and waves, and how fast. Silent, then one line per crowd tier, then the full ROAR
 const SHADE = { hero: 12, net: 8, guard: 8, beast: 8, wolf: 8, foe: 8, run: 8, giant: 12, boss: 14, hydra: 18, head: 7 };   // how far below the middle a shadow lies
+const FAN = [[0, 0], [34, -8], [-34, -8], [0, -26], [62, -20], [-62, -20], [30, -40], [-30, -40], [84, 4], [-84, 4]];   // where a damage number may go when its spot is taken
 const CHEER = [[0, 0, 0, 1], [0.25, 0, 0, 1], [0.6, 0.25, 0, 1.2], [0.85, 0.6, 0.25, 1.5], [1, 0.9, 0.6, 1.9], [1, 1, 1, 2.4]];
 
 Object.assign(Play.prototype, {
@@ -439,6 +440,7 @@ Object.assign(Play.prototype, {
   // Damage: small and white, crits gold with a !, huge hits (bosses, or half the target's health) the biggest.
   // Quick hits on the same target add up in one rising number instead of stacking. color marks hits soaked up by a shield and hits on the hero.
   dmgNumber(who, x, y, d, crit, color, pre = '') {
+    const q = this.men.get(who); if (q) { x += q.px; y += q.py; }
     const show = this.S.opt.nums ?? 2, n = who.num;
     if (!show || (show === 1 && (!crit || pre))) return;
     const big = !pre && (who.boss || d >= who.maxHp / 2) ? 2 : crit ? 1 : 0, bang = crit && !pre;
@@ -458,7 +460,10 @@ Object.assign(Play.prototype, {
     const t = this.nums.find((q) => !q.visible) || live[0];
     this.numLook(t, big = +big, color);
     t.used = (t.used || 0) + 1; t.age = 0; t.life = big ? 0.8 : 0.55; t.pop = big ? 0 : 1; t.rise = [32, 54, 62][big]; t.y0 = Math.round(Math.max(50, y));
-    t.setText(s).setPosition(Math.round(clamp(x + rnd(-10, 10), 40, W - 40)), t.y0).setVisible(true).setAlpha(1).setScale(big ? 0.5 : 1);
+    // fans out to the first free spot next to numbers that are still fresh
+    const w = s.length * [11, 17, 22][big], near = this.nums.filter((q) => q !== t && q.visible && q.age < 0.6);
+    let px = x; for (const [dx, dy] of FAN) { const a = clamp(x + dx + rnd(-4, 4), 40, W - 40), b = Math.max(40, t.y0 + dy); px = a; if (!near.some((q) => Math.abs(q.x - a) < (q.wide + w) / 2 && Math.abs(q.y - b) < 22)) { t.y0 = b; break; } }
+    t.wide = w; t.setText(s).setPosition(Math.round(px), t.y0).setVisible(true).setAlpha(1).setScale(big ? 0.5 : 1);
     return t;
   },
   drawNumbers(dt) {
