@@ -652,7 +652,7 @@ class Play extends Phaser.Scene {
       this.shake(0.8);
       this.cheer('roar', 'THE CROWD ROARS!', CFG.W / 2, 200, 40, '#f2d27a', 1300);
     } else if (up) {
-      this.cheer('tier', 'CROWD ' + H.tiers[tier - 1] + '!  GOLD x' + this.hypeMult(tier), CFG.W / 2, 116, 30, '#f2d27a', 800);
+      this.cheer('tier', 'CROWD ' + H.tiers[tier - 1] + '!  GOLD x' + this.hypeMult(tier).toFixed(1), CFG.W / 2, 116, 30, '#f2d27a', 800);
     }
   }
 

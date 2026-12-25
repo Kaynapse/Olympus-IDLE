@@ -166,11 +166,16 @@ Object.assign(Play.prototype, {
     this.stageTxt = this.txt(g, W / 2, 17, '', 40, CREAM, 0.5);
     this.killTxt = this.txt(g, W - 12, 17, '', 30, '#d9c8a2', 1);
     this.prog = this.bar(g, 150, 34, 240, 10, 'gold'); this.prog.ghost.setAlpha(0);
-    this.crowdBar = this.bar(g, 6, 47, W - 12, 28, 'bronze'); this.crowdBar.ghost.setAlpha(0);
-    for (const t of CFG.hype.tiers.slice(0, -1)) this.px(g, 8 + (W - 16) * t / 100, 49, 2, 24, 0x2b1d1a, 0.7);
-    this.hypeTxt = this.txt(g, 16, 60, '', 30, CREAM, 0, 0.5, 4);
-    this.bonusTxt = this.txt(g, W - 16, 60, '', 30, GOLD, 1, 0.5, 4);
-    this.streakTxt = this.txt(g, W / 2, 60, '', 30, '#ffd8a0', 0.5, 0.5, 4);
+    // the crowd bar: a marker per tier, the gold bonus at its end, a streak badge that only shows when it pays
+    const b = this.crowdBar = this.bar(g, 4, 44, W - 8, 32, 'bronze'); b.ghost.setAlpha(0);
+    g.addAt(this.px(null, 6, 46, W - 12, 28, 0x7c5636), g.getIndex(b.back) + 1);
+    this.crowdGlow = this.px(g, 6, 46, W - 12, 28, 0xfff6d8, 0);
+    this.marks = CFG.hype.tiers.slice(0, -1).map((t) => { const x = 6 + Math.round((W - 12) * t / 200) * 2; return [this.px(g, x - 4, 46, 8, 28, 0x2b1d1a), this.px(g, x - 2, 46, 4, 28, 0xffffff)]; });
+    this.hypeTxt = this.txt(g, 16, 59, '', 30, CREAM, 0, 0.5, 4);
+    this.bonusTxt = this.txt(g, W - 14, 59, '', 40, GOLD, 1, 0.5, 6);
+    this.bonusPic = this.pic(g, 0, 60, 'coin_0');
+    this.badge = [this.plate(g, 288, 47, 94, 28, 'red'), this.txt(g, 335, 58, '', 20, CREAM, 0.5)];
+    this.tierWas = 0; this.tierFlash = 0;
   },
 
   // a dashed circle, one thin art pixel wide, cut off at the wall. Several frames let the dashes creep round
@@ -800,9 +805,16 @@ Object.assign(Play.prototype, {
     const S = this.S, H = CFG.hype, m = this.rule(), roar = S.roar > 0, losing = m.drain && S.hype < 30, maxHp = this.stat('hp');
     S.hypePulse = Math.max(0, S.hypePulse - rdt * 4);
     this.crowdBar.set(S.hype / 100, rdt); this.crowdBar.look(losing ? 'red' : roar ? 'gold' : ['bronze', 'bronze', 'gold', 'gold', 'gold'][S.tier]);
-    this.hypeTxt.setText((losing ? 'LOSING THEM! ' + Math.ceil(S.hype) : roar ? 'ROAR!' : 'CROWD ' + Math.floor(S.hype)));
-    this.bonusTxt.setText((roar ? 'SPEED x' + H.roarSpeed + '   ' : '') + 'GOLD x' + this.hypeMult(S.tier)).setScale(1 + S.hypePulse * 0.12);
-    this.streakTxt.setText(S.streak >= H.streakMin && !roar && !losing ? 'Streak ' + S.streak : '');
+    this.hypeTxt.setText(losing ? 'LOSING THEM! ' + Math.ceil(S.hype) : roar ? 'ROAR!   SPEED x' + H.roarSpeed : 'CROWD ' + Math.floor(S.hype));
+    if (S.tier > this.tierWas) this.tierFlash = 1;
+    this.tierWas = S.tier; this.tierFlash = Math.max(0, this.tierFlash - rdt * 2.5);
+    this.crowdGlow.setAlpha(Math.max(this.tierFlash * (S.opt.flash ? 0.8 : 0.3), S.hypePulse * 0.3)).setScale(Math.max(2, (W - 12) * (this.tierFlash > 0 ? 1 : S.hype / 100)), 28);
+    this.marks.forEach((m, i) => { for (const q of m) q.setVisible(!roar && !losing); m[1].setTint(S.tier > i ? 0xf2d27a : 0xa07a50); });
+    this.bonusTxt.setText('x' + this.hypeMult(S.tier).toFixed(1)).setScale(1 + Math.max(this.tierFlash * 0.3, S.hypePulse * 0.1));
+    this.bonusPic.x = W - 28 - Math.ceil(this.bonusTxt.displayWidth / 2) * 2;
+    const streak = S.streak >= H.streakMin && !roar && !losing;
+    for (const q of this.badge) q.setVisible(streak);
+    if (streak) this.badge[1].setText('Streak ' + S.streak);
     const boss = this.isBossStage(); this.prog.set(boss ? (S.boss ? 1 - S.boss.hp / S.boss.maxHp : 0) : S.kills / this.killsNeeded(), rdt);
     // health
     this.barKick = Math.max(0, (this.barKick || 0) - rdt * 4);
