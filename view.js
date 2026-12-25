@@ -156,7 +156,7 @@ Object.assign(Play.prototype, {
     this.gloryPic = this.pic(g, 0, INFO_Y + 17, 's_laurel');
     this.tabs = ['hero', 'rome', 'trials'].map((k, i) => {
       const b = this.button(g, LIST_X + i * 134, TAB_Y, 128, 44, 'brown', '', 30, () => this.openTab(k));
-      b.dot = this.pic(g, b.x + 120, TAB_Y + 4, 's_coin', 2).setVisible(false);
+      b.dot = this.pic(g, b.x + 115, TAB_Y + 14, 's_coin', 2).setVisible(false);
       b.lock = this.pic(g, b.x + 24, TAB_Y + 19, 's_lock').setVisible(false);
       return Object.assign(b, { k });
     });
@@ -940,7 +940,7 @@ Object.assign(Play.prototype, {
     });
     for (const r of this.lists.hero.rows) if (r.play !== undefined) { r.play += rdt * 20; const f = Math.floor(r.play); if (f >= 6) { r.play = undefined; r.icon.setFrame(`i_${r.k}_0`); } else r.icon.setFrame(`i_${r.k}_${f}`); }
     for (const r of this.lists[this.S.tab].rows) if (r.no > 0) { r.no -= rdt; const o = r.no > 0 ? Math.round(Math.sin(r.no * 70) * r.no * 26) : 0; r.btn.img.x = r.btn.x + o; r.btn.t.x = r.btn.x + r.btn.w / 2 + o; }
-    for (const b of this.tabs) if (b.dot.visible) b.dot.y = TAB_Y + 4 - Math.round(Math.abs(Math.sin(this.clock * 3)) * 3);
+    for (const b of this.tabs) if (b.dot.visible) b.dot.y = TAB_Y + 14 - Math.round(Math.abs(Math.sin(this.clock * 3)) * 2);
   },
 
   update(_time, delta) {
