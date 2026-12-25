@@ -433,7 +433,7 @@ Object.assign(Play.prototype, {
   },
   fxGlory(n) {
     // rises where the last enemy fell, then flies to the counter like gold does
-    const k = this.lastKill || HC, up = (this.gloryUp = ((this.gloryUp || 0) + 1) % 3) * 30, x = clamp(k.x, 90, W - 90), y = AY + clamp(k.y - 20 - up, 70, AH - 60);
+    const k = this.lastKill || HC, up = (this.gloryUp = ((this.gloryUp || 0) + 1) % 3) * 30, x = clamp(k.x, 130, W - 130), y = AY + clamp(k.y - 20, 160, AH - 60) - up;
     const c = this.add.container(x, y).setDepth(20);
     this.txt(c, 12, 0, '+' + fmt(+n.toFixed(1)), 30, '#f0a080', 0.5, 0.5, 6); this.pic(c, -30, 0, 's_laurel');
     this.tweens.chain({ targets: c, tweens: [{ y: y - 26, duration: 450, ease: 'Quad.easeOut' }, { x: this.gloryPic.x + 30, y: this.gloryPic.y, delay: 250, duration: 450, ease: 'Cubic.easeIn', onComplete: () => {
