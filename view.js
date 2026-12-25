@@ -176,7 +176,8 @@ Object.assign(Play.prototype, {
     this.bossTxt = this.txt(g, W / 2, 30, '', 20, CREAM, 0.5, 0.5, 4);
     // the crowd bar: a marker per tier, the gold bonus at its end, a streak badge that only shows when it pays
     const b = this.crowdBar = this.bar(g, 4, 44, W - 8, 32, 'bronze'); b.ghost.setAlpha(0);
-    g.addAt(this.px(null, 6, 46, W - 12, 28, 0x7c5636), g.getIndex(b.back) + 1);
+    g.addAt(this.px(null, 6, 46, W - 12, 28, 0x3c281c), g.getIndex(b.back) + 1);
+    this.shine = this.px(g, 6, 46, 32, 28, 0xfff6d8, 0.3).setVisible(false);
     this.crowdGlow = this.px(g, 6, 46, W - 12, 28, 0xfff6d8, 0);
     this.marks = CFG.hype.tiers.slice(0, -1).map((t) => { const x = 6 + Math.round((W - 12) * t / 200) * 2; return [this.px(g, x - 4, 46, 8, 28, 0x2b1d1a), this.px(g, x - 2, 46, 4, 28, 0xffffff)]; });
     this.hypeTxt = this.txt(g, 16, 59, '', 30, CREAM, 0, 0.5, 4);
@@ -911,12 +912,13 @@ Object.assign(Play.prototype, {
   drawBars(rdt) {
     const S = this.S, H = CFG.hype, m = this.rule(), roar = S.roar > 0, losing = m.drain && S.hype < 30, maxHp = this.stat('hp');
     S.hypePulse = Math.max(0, S.hypePulse - rdt * 4);
-    this.crowdBar.set(S.hype / 100, rdt); this.crowdBar.look(losing ? 'red' : roar ? 'gold' : ['bronze', 'bronze', 'gold', 'gold', 'gold'][S.tier]);
+    this.crowdBar.set(S.hype >= 1 ? Math.max(0.015, S.hype / 100) : 0, rdt); this.crowdBar.look(losing ? 'red' : 'gold');
+    this.shine.setVisible(roar).x = 6 + (this.clock * 260) % (W - 44);   // only a roar shimmers
     this.hypeTxt.setText(losing ? 'LOSING THEM! ' + Math.ceil(S.hype) : roar ? 'ROAR!   SPEED x' + H.roarSpeed : 'CROWD ' + Math.floor(S.hype));
     if (S.tier > this.tierWas) this.tierFlash = 1;
     this.tierWas = S.tier; this.tierFlash = Math.max(0, this.tierFlash - rdt * 2.5);
     this.crowdGlow.setAlpha(Math.max(this.tierFlash * (S.opt.flash ? 0.8 : 0.3), S.hypePulse * 0.3)).setScale(Math.max(2, (W - 12) * (this.tierFlash > 0 ? 1 : S.hype / 100)), 28);
-    this.marks.forEach((m, i) => { for (const q of m) q.setVisible(!roar && !losing); m[1].setTint(S.tier > i ? 0xf2d27a : 0xa07a50); });
+    this.marks.forEach((m, i) => { for (const q of m) q.setVisible(!roar && !losing); m[1].setTint(S.tier > i ? 0xfff0c0 : 0x8a6a44); });
     this.bonusTxt.setText('x' + this.hypeMult(S.tier).toFixed(1)).setScale(1 + Math.max(this.tierFlash * 0.3, S.hypePulse * 0.1));
     this.bonusPic.x = W - 28 - Math.ceil(this.bonusTxt.displayWidth / 2) * 2;
     const streak = S.streak >= H.streakMin && !roar && !losing;
