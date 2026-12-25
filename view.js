@@ -850,7 +850,7 @@ Object.assign(Play.prototype, {
     this.world.setPosition(Math.round(F.maxOffset * sh * Math.sin(S.shakeT * 1.7)), AY + Math.round(F.maxOffset * sh * Math.sin(S.shakeT * 2.3)));
 
     this.holdTick();
-    if (!this.paused && !S.trial && this.picksLeft() > 0 && this.clock > (this.calm || 0)) this.offerWarrior();
+    if (!this.paused && !SWARM && !S.trial && this.picksLeft() > 0 && this.clock > (this.calm || 0)) this.offerWarrior();
     const dt = rdt * SPEED * (performance.now() < S.stopUntil ? F.hitStopScale : 1) * (this.paused ? 0 : 1);
     for (let n = Math.ceil(dt / 0.05), i = 0; i < n; i++) this.step(dt / n);
     this.crowdRules(S.wait ? 0 : dt);

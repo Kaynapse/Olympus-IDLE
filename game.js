@@ -209,10 +209,12 @@ const UP_BY = Object.fromEntries(UP.map((u) => [u.k, u]));
 const KEY = 'odyssey-rome4';
 // ?jump=50 starts from a save the simulator had at that stage (jumps.js). It never touches your real save.
 const JUMP = JUMPS[QS.get('jump')];
-let wiped = !!JUMP;
+// ?swarm=30 keeps 30 enemies alive to test how readable a crowd is: the hero can't die, the stage stands still, nothing is saved
+const SWARM = +QS.get('swarm') || 0;
+let wiped = !!JUMP || !!SWARM;
 const loadSave = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 const writeSave = (o) => { if (!wiped) try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { /* private mode: play on without saving */ } };
-const wipe = () => { wiped = true; if (!JUMP) try { localStorage.removeItem(KEY); } catch { /* nothing saved */ } location.reload(); };
+const wipe = () => { wiped = true; if (!JUMP && !SWARM) try { localStorage.removeItem(KEY); } catch { /* nothing saved */ } location.reload(); };
 
 const R = CFG.rome, BK = Object.keys(R.b);
 const RES = { grain: { name: 'GRAIN', color: '#e8c96a' }, stone: { name: 'STONE', color: '#c4ccd8' }, den: { name: 'DENARII', color: '#f0a860' } };
@@ -234,6 +236,7 @@ class Play extends Phaser.Scene {
     for (const k of ['gold', 'stage', 'kills', 'best', 'deaths', 'glory', 't', 'roars', 'trial', 'main', 'done', 'tried', 'tips', 'stats', 'owed', 'paid']) if (s[k] !== undefined) S[k] = s[k];
     for (const k of ['lv', 'res', 'b', 'team', 'auto', 'opt']) Object.assign(S[k], s[k]);
     for (const [k, t] of Object.entries(CFG.trials.t)) if (S.done[k] === false) { S.done[k] = true; for (const u of t.auto || []) S.auto[u] = 'OFF'; }   // older saves kept the switch here
+    if (SWARM) { S.trial = null; S.kills = 0; if (this.isBossStage()) S.stage++; for (const k in S.team) S.team[k] = Math.max(1, S.team[k]); }
     this.lastSeen = FAKE_AWAY ? Date.now() - FAKE_AWAY * 60e3 : s.last;
     if (this.rule().hearts) S.hearts = s.hearts || this.rule().hearts;
     if (this.rule().drain) S.hype = s.hype || CFG.trials.crowdStart;
@@ -335,6 +338,7 @@ class Play extends Phaser.Scene {
   // ---------- enemies ----------
   spawn(dt) {
     const S = this.S, st = CFG.stage, m = CFG.mix, T = this.rule();
+    if (SWARM) return this.fillSwarm();
     if (this.isBossStage()) {
       if (S.bossT <= 0 || S.enemies.some((e) => !e.dead)) return;   // he waits until the last of the previous stage is dead
       if (S.bossT === CFG.stage.bossDelay) this.banner(this.isHydra() ? 'THE HYDRA' : 'BOSS INCOMING', '#f08a68', 50, 1100);
@@ -354,6 +358,16 @@ class Play extends Phaser.Scene {
     for (let i = 0; i < T.group; i++) {
       const e = this.spawnEnemy(T.shield && !i ? 'walker' : roll(), !i);
       e.x = g.x + ux * i * 36; e.y = g.y + uy * i * 36;
+    }
+  }
+
+  // the first ones stand all over the arena, later ones come through the gates
+  fillSwarm() {
+    const S = this.S, HC = CFG.hero, A = CFG.arena, first = !this.swarmed;
+    this.swarmed = true;
+    for (let n = S.enemies.filter((e) => !e.dead).length; n < SWARM; n++) {
+      const e = this.spawnEnemy(['walker', 'runner', 'walker', 'brute', 'walker', 'runner'][S.sent++ % 6]);
+      if (first) do { e.x = rnd(0, CFG.W); e.y = rnd(0, A.h); } while (!this.inside(e, -30) || Math.hypot(e.x - HC.x, e.y - HC.y) < 90);
     }
   }
 
@@ -480,6 +494,7 @@ class Play extends Phaser.Scene {
     this.shake(F.hurtTrauma[0] + (F.hurtTrauma[1] - F.hurtTrauma[0]) * Math.min(1, share / F.hurtFull), true);
     if (share >= F.bigHit) this.hitStop(F.bigHitStopMs);
     this.fxHurt(e, dmg, share);
+    if (SWARM) S.hp = Math.max(1, S.hp);
     if (S.hp <= 0) this.die(e);
   }
 
@@ -603,7 +618,7 @@ class Play extends Phaser.Scene {
       this.hitStop(CFG.feel.bossHitStopMs, true);
       this.shake(1);
       this.nextStage();
-    } else if (!this.isBossStage() && ++S.kills >= this.killsNeeded()) {
+    } else if (!SWARM && !this.isBossStage() && ++S.kills >= this.killsNeeded()) {
       this.nextStage();
     } else {
       this.refresh();
