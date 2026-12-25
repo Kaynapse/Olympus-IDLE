@@ -382,6 +382,7 @@ Object.assign(Play.prototype, {
   },
   fxKill(e) {
     const s = this.men.get(e), a = Math.atan2(e.y - HC.y, e.x - HC.x), big = e.boss;
+    this.lastKill = this.spot(e);
     this.men.delete(e);
     if (s) {   // falls away from the arrow and fades
       const far = big ? 14 : 34;
@@ -430,9 +431,14 @@ Object.assign(Play.prototype, {
     else { const d = Math.hypot(x - a.x, y - a.y) || 1; o.ox = (x - a.x) / d * 16; o.oy = (y - a.y) / d * 16; this.flip('hit', 4, this.gFx, x, y, 22); }
   },
   fxGlory(n) {
-    this.tweens.killTweensOf(this.gloryTxt);
-    this.gloryTxt.setScale(1.3); this.tweens.add({ targets: this.gloryTxt, scale: 1, duration: 300, ease: 'Back.easeOut' });
-    this.number(450, AH - 26, '+' + fmt(+n.toFixed(1)) + ' GLORY', true, '#f0a080');
+    // rises where the last enemy fell, then flies to the counter like gold does
+    const k = this.lastKill || HC, up = (this.gloryUp = ((this.gloryUp || 0) + 1) % 3) * 30, x = clamp(k.x, 90, W - 90), y = AY + clamp(k.y - 20 - up, 70, AH - 60);
+    const c = this.add.container(x, y).setDepth(20);
+    this.txt(c, 12, 0, '+' + fmt(+n.toFixed(1)), 30, '#f0a080', 0.5, 0.5, 6); this.pic(c, -30, 0, 's_laurel');
+    this.tweens.chain({ targets: c, tweens: [{ y: y - 26, duration: 450, ease: 'Quad.easeOut' }, { x: this.gloryPic.x + 30, y: this.gloryPic.y, delay: 250, duration: 450, ease: 'Cubic.easeIn', onComplete: () => {
+      c.destroy(); this.tweens.killTweensOf(this.gloryTxt);
+      this.gloryTxt.setScale(1.3); this.tweens.add({ targets: this.gloryTxt, scale: 1, duration: 300, ease: 'Back.easeOut' });
+    } }] });
   },
   petals(n) { for (let i = 0; i < n; i++) this.bit(rnd(0, W), rnd(-60, 120), rnd(-30, 30), rnd(60, 150), rnd(1.2, 2.4), [0xac4430, 0xd06c4a, 0xece2c4, 0xf2d27a][i % 4], 4, 20); },
 
