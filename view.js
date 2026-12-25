@@ -52,9 +52,9 @@ Object.assign(Play.prototype, {
     const back = this.add.nineslice(x, y, 'art', 'bar', w / 2, h / 2, 2, 2, 2, 2).setOrigin(0).setScale(2);
     parent.add(back);
     const mk = (f) => this.pic(parent, x + 2, y + 2, 'fill_' + f, 1).setOrigin(0).setScale(w - 4, (h - 4) / 12);
-    const ghost = mk('linen'), f = mk(fill), b = { back, ghost, fill: f, v: 1, g: 1, w: w - 4 };
+    const ghost = mk('lost'), f = mk(fill), b = { back, ghost, fill: f, v: 1, g: 1, w: w - 4 };
     b.look = (k) => { if (b.k !== k) { b.k = k; f.setFrame('fill_' + k); } };
-    // the lost part stays pale for a moment, so you can see how much a hit took
+    // the lost part stays dark red for a moment, so you can see how much a hit took
     b.set = (v, dt) => { v = clamp(v, 0, 1); if (v >= b.g) b.g = v; else if ((b.wait = (b.wait || 0.25) - dt) <= 0) { b.g = Math.max(v, b.g - dt * 1.6); b.wait = 0.001; } if (v < b.v - 1e-4 && b.g - b.v < 0.01) b.wait = 0.25; b.v = v; f.scaleX = Math.round(b.w * v / 2) * 2; ghost.scaleX = Math.round(b.w * b.g / 2) * 2; };
     b.show = (v) => { back.setVisible(v); f.setVisible(v); ghost.setVisible(v); };
     return b;
@@ -932,6 +932,7 @@ Object.assign(Play.prototype, {
     this.hpTxt.setVisible(!m.hearts).y = HP_Y + 14 + kick;
     this.hpBar.fill.setVisible(!m.hearts); this.hpBar.ghost.setVisible(!m.hearts);   // red hearts need the dark bar behind them
     this.heartPics.forEach((h, i) => h.setVisible(!!m.hearts && i < S.hearts));
+    this.hpBar.fill.setTint(low && !this.paused && Math.sin(this.clock * 6) > 0 ? 0xffb090 : 0xffffff);
     // coloured edges
     this.hurtGlow = Math.max(0, this.hurtGlow - rdt * 2.6);
     const pulse = low && !this.paused ? 0.22 + 0.14 * Math.sin(this.clock * 5) : 0, red = roar ? pulse : Math.max(this.hurtGlow * (S.opt.flash ? 0.8 : 0.4), pulse);   // a roar stays gold, unless you are about to die

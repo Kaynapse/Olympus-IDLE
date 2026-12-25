@@ -169,6 +169,7 @@ for (const [k, [c, hi, lo]] of Object.entries(PLATE)) for (const down of [0, 1])
 }
 { const p = new Px(5, 14); p.rect(0, 0, 5, 14, OUT); p.rect(1, 1, 3, 12, '#3a261c'); p.rect(1, 1, 3, 1, '#2f1f17'); add('bar', p); }
 for (const k of ['red', 'gold', 'bronze', 'steel', 'blue', 'linen']) { const p = new Px(1, 12); for (let j = 0; j < 12; j++) p.set(0, j, RAMP[k][j === 0 ? 3 : j > 9 ? 1 : 2]); add('fill_' + k, p); }
+{ const p = new Px(1, 12); p.rect(0, 0, 1, 12, '#5e221a'); add('fill_lost', p); }
 { const p = new Px(270, 380); for (let y = 0; y < 380; y++) for (let x = 0; x < 270; x++) p.set(x, y, y % 24 === 23 ? '#38241a' : noise(x / 30, y / 2 + Math.floor(y / 24) * 40) > 0.68 ? '#55382a' : '#4c3226'); add('board', p); }
 // an Ionic pillar: scrolls and a gold band on top, a rounded, stepped foot, a fluted shaft between
 const wide = (rows) => rows.map((r) => r.slice(0, 8) + r[7] + r[8] + r.slice(8));
