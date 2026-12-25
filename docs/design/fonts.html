@@ -21,7 +21,7 @@
   .game > div { display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; }
   .s { font-size: var(--s); font-family: var(--fs) } .m { font-size: var(--m); font-family: var(--fm) } .l { font-size: var(--l); font-family: var(--fl) } .x { font-size: var(--x); font-family: var(--fx) }
   .out { text-shadow: 2px 0 #2b1d1a, -2px 0 #2b1d1a, 0 2px #2b1d1a, 0 -2px #2b1d1a, 2px 2px #2b1d1a, -2px 2px #2b1d1a, 2px -2px #2b1d1a, -2px -2px #2b1d1a; }
-  @media (max-width: 420px) { main { padding: 16px 0; } h2, p { padding: 0 16px; } .game { zoom: calc(100vw / 540px); } }
+  @media (max-width: 420px) { main { padding: 16px 0; } h2, p { padding: 0 16px; } .fit { width: 100%; } .game { zoom: calc(100vw / 540px); } }
   .crowd { height: 28px; margin: 0 6px; padding: 0 10px; background: linear-gradient(90deg, #a86c38 48%, #3a241e 48%); }
   .arena { height: 120px; background: #baa47a; flex-direction: column; justify-content: space-evenly !important; }
   .hp { height: 30px; background: #ac4430; justify-content: center !important; }
