@@ -171,6 +171,8 @@ Object.assign(Play.prototype, {
     this.stageTxt = this.txt(g, W / 2, 17, '', 40, CREAM, 0.5);
     this.killTxt = this.txt(g, W - 12, 17, '', 30, '#d9c8a2', 1);
     this.prog = this.bar(g, 150, 34, 240, 10, 'gold'); this.prog.ghost.setAlpha(0);
+    this.bossBar = this.bar(g, 4, 20, W - 8, 24, 'red');   // on boss stages: his health instead of the kill line
+    this.bossTxt = this.txt(g, W / 2, 30, '', 20, CREAM, 0.5, 0.5, 4);
     // the crowd bar: a marker per tier, the gold bonus at its end, a streak badge that only shows when it pays
     const b = this.crowdBar = this.bar(g, 4, 44, W - 8, 32, 'bronze'); b.ghost.setAlpha(0);
     g.addAt(this.px(null, 6, 46, W - 12, 28, 0x7c5636), g.getIndex(b.back) + 1);
@@ -229,9 +231,6 @@ Object.assign(Play.prototype, {
 
     // words and numbers don't shake, so they stay readable
     const o = this.over = this.add.container(0, AY).setDepth(8);
-    this.bossBar = this.bar(o, 116, 4, 308, 28, 'bronze');
-    this.bossTxt = this.txt(o, W / 2, 17, 'BOSS', 30, CREAM, 0.5, 0.5, 4);
-    this.bossBar.show(false); this.bossTxt.setVisible(false);
     this.nums = Array.from({ length: 30 }, () => this.txt(o, 0, 0, '', 20, CREAM, 0.5, 0.5, 4).setVisible(false));
     this.bannerTxt = this.txt(o, W / 2, 160, '', 40, CREAM, 0.5, 0.5, 6).setAlpha(0);
     this.lost = this.add.container(0, 0).setAlpha(0); o.add(this.lost);
@@ -536,7 +535,9 @@ Object.assign(Play.prototype, {
     if (this.runWas !== S.run) { this.runWas = S.run; this.armed = null; }
     this.floor.setTint(m.tint || 0xffffff);
     this.stageTxt.setText('STAGE ' + S.stage);
-    this.killTxt.setText(boss ? 'BOSS' : S.kills + '/' + this.killsNeeded()).setColor(boss ? '#f0a080' : '#d9c8a2');
+    this.stageTxt.face(boss ? 30 : 40).y = boss ? 8 : 17;
+    this.killTxt.setText(boss ? '' : S.kills + '/' + this.killsNeeded());
+    this.prog.show(!boss); this.bossBar.show(boss); this.bossTxt.setVisible(boss);
     this.trialTxt.setText(S.trial ? nice(m.name) + '\nbeat stage ' + m.goal + (m.hearts ? ', three hearts' : ', one life') : '');
     this.goldTxt.setText(fmt(S.gold));
     this.gloryTxt.setText('GLORY ' + fmt(Math.floor(S.glory)));
@@ -899,7 +900,7 @@ Object.assign(Play.prototype, {
     const streak = S.streak >= H.streakMin && !roar && !losing;
     for (const q of this.badge) q.setVisible(streak);
     if (streak) this.badge[1].setText('Streak ' + S.streak);
-    const boss = this.isBossStage(); this.prog.set(boss ? (S.boss ? 1 - S.boss.hp / S.boss.maxHp : 0) : S.kills / this.killsNeeded(), rdt);
+    this.prog.set(S.kills / this.killsNeeded(), rdt);
     // health
     this.barKick = Math.max(0, (this.barKick || 0) - rdt * 4);
     const kick = Math.round(Math.sin(this.clock * 70) * this.barKick * 5 * S.opt.shake), low = m.hearts ? S.hearts === 1 : S.hp / maxHp < CFG.feel.lowHp;
@@ -914,8 +915,13 @@ Object.assign(Play.prototype, {
     const pulse = low && !this.paused ? 0.22 + 0.14 * Math.sin(this.clock * 5) : 0, red = Math.max(this.hurtGlow * (S.opt.flash ? 0.8 : 0.4), pulse);
     if (red > 0.02) this.edge.setTint(0xb02a1c).setAlpha(red); else this.edge.setTint(0xffc850).setAlpha(roar ? 0.2 + 0.06 * Math.sin(this.clock * 6) : 0);
     // boss
-    const b = S.boss; this.bossBar.show(!!b); this.bossTxt.setVisible(!!b);
-    if (b) { if (this.bossWas !== b) { this.bossBar.g = 1; this.bossBar.v = 1; } this.bossBar.set(b.hp / b.maxHp, rdt); this.bossTxt.setText(b.hydra ? (b.immune ? 'Kill the heads' : 'THE HYDRA') : b.immune ? 'CHARGING!' : 'BOSS'); }
+    const b = S.boss;
+    if (b && this.bossWas !== b) { this.bossBar.g = 1; this.bossBar.v = 1; }
+    if (this.isBossStage()) {
+      this.bossBar.set(b ? b.hp / b.maxHp : 1, rdt);
+      const name = this.isHydra() ? 'HYDRA' : 'BOSS';
+      this.bossTxt.setText(b ? (b.immune ? (b.hydra ? 'KILL THE HEADS!   ' : 'CHARGING!   ') : name + '   ') + fmt(Math.max(0, Math.ceil(b.hp))) + ' / ' + fmt(Math.round(b.maxHp)) : name);
+    }
     this.bossWas = b;
     // counters
     this.coinPop = Math.max(0, (this.coinPop || 0) - rdt * 7); this.goldRed = Math.max(0, (this.goldRed || 0) - rdt); this.resRed = Math.max(0, (this.resRed || 0) - rdt);
