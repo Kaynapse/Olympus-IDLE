@@ -208,7 +208,7 @@ function check() {
     },
     'attack speed is worth the same at any frame rate and level'() {
       for (const fps of [20, 30, 60, 144]) for (const lv of [0, 40, 108, 200]) {
-        const p = newGame(), e = put(p, 'walker', 270, 300); p.S.lv.spd = lv;
+        const p = newGame(), e = put(p, 'walker', 270, 400); p.S.lv.spd = lv;
         let arrows = 0, hits = 0; p.fire_bow = (w, t, dmg, n) => { arrows++; hits += dmg / p.stat('dmg'); assert(Math.abs(n - dmg / p.stat('dmg')) < 1e-9); };
         for (let i = 0; i < 20 * fps; i++) p.attack(1 / fps);
         const want = 20 * CFG.weapons.bow.rate * p.stat('spd');
@@ -272,6 +272,31 @@ function check() {
       const p = newGame(), e = put(p, 'walker', 270, 200); e.armor = true; e.shield = e.shieldMax = 100;
       rolls(0.5, () => p.hit(e, 60, 4)); assert(Math.abs(e.shield - 40) < 1e-9 && e.hp === 1e9 && !e.kb, 'no knockback behind a shield');
       rolls(0.5, () => p.hit(e, 60, 4)); assert(e.shield === 0 && Math.abs(1e9 - e.hp - 20) < 1e-3 && e.kb >= CFG.armor.knock);
+    },
+    'everyone walks in through a gate, reaches the hero, and bosses use the top gate'() {
+      const p = newGame(), S = p.S, A = CFG.arena; S.lv.hp = 300; S.hp = p.stat('hp'); p.attack = () => {};
+      for (let i = 0; i < 60; i++) { const e = p.spawnEnemy('walker'), a = Math.atan2(e.y - A.y, e.x - A.x) * 180 / Math.PI; assert(!p.inside(e) && A.gates.some((g) => Math.abs(g - a) < 5), 'came from ' + a); }
+      S.enemies = S.enemies.slice(0, 5);
+      const b = p.spawnEnemy('boss'); assert(b.x === A.x && b.y < A.y - A.r);
+      for (let i = 0; i < 25 / DT; i++) p.moveEnemies(DT);
+      for (const e of S.enemies) assert(p.inside(e) && Math.hypot(e.x - CFG.hero.x, e.y - CFG.hero.y) < 130, Math.round(e.x) + ',' + Math.round(e.y));
+    },
+    'nobody is shot, bitten or knocked outside the arena'() {
+      const p = newGame(), S = p.S, A = CFG.arena, e = p.spawnEnemy('runner'); assert.strictEqual(p.closest(1e4), null);
+      Object.assign(e, { x: 270, y: 60, kb: 5000 }); for (let i = 0; i < 40; i++) p.moveEnemies(DT);
+      assert(Math.hypot(e.x - A.x, e.y - A.y) <= A.r + e.r + 1);
+    },
+    'enemies do not stand inside each other'() {
+      const p = newGame(), S = p.S; S.lv.hp = 300; S.hp = p.stat('hp');
+      for (let i = 0; i < 10; i++) put(p, 'walker', 270, 200);
+      for (let i = 0; i < 12 / DT; i++) p.moveEnemies(DT);
+      let near = 1e9; S.enemies.forEach((a, i) => S.enemies.slice(i + 1).forEach((b) => { near = Math.min(near, Math.hypot(a.x - b.x, a.y - b.y)); }));
+      assert(near > 18, 'closest pair ' + near);
+      assert(S.enemies.filter((e) => e.near).length >= 5, 'enough of them reach the hero');
+    },
+    'every Hydra head grows within reach of the bow'() {
+      for (const y of [80, 250, 440]) { const p = newGame(), S = p.S; S.stage = S.best = CFG.hydra.stage; const b = S.boss = p.spawnEnemy('boss'); Object.assign(b, { x: 270, y });
+        p.growHeads(b, 4); for (const h of S.enemies) if (h.type === 'head') assert(Math.hypot(h.x - CFG.hero.x, h.y - CFG.hero.y) - h.r <= CFG.weapons.bow.range); }
     },
     'every trial loss names a killer and a hint'() {
       for (const k in T) { const p = start(k), e = put(p, 'walker', 0, 0); assert(p.whyDied(e).includes(T[k].hint)); }

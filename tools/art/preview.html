@@ -1,0 +1,14 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Art sheet preview</title>
+<body style="margin:0;background:#b8a37c"><canvas id="c" width="460" height="500" style="width:1380px;image-rendering:pixelated"></canvas>
+<script src="../../art.js"></script><script>
+const im = new Image(); im.onload = () => { const c = document.getElementById('c').getContext('2d');
+  const put = (n, x, y) => { const [X, Y, w, h, l, t, W, H] = ART.map[n]; c.drawImage(im, X, Y, w, h, Math.round(x - W / 2 + l), Math.round(y - H / 2 + t), w, h); };
+  ['foe', 'run', 'giant', 'wolf'].forEach((k, j) => [0, 1, 2, 3].forEach((f) => put(`${k}_${f === 3 ? 12 : 0}_${f}`, 28 + f * 44, 30 + j * 46)));
+  ['hero', 'net', 'guard', 'beast', 'head'].forEach((k, j) => [0, 1].forEach((f) => { put(`${k}_0_${f}`, 210 + f * 44, 28 + j * 42); }));
+  ['boss_0_0', 'boss_12_3', 'hydra_12_0', 'hydra_12_1'].forEach((n, i) => put(n, 330 + (i % 2) * 80, 45 + (i >> 1) * 90));
+  Object.keys(ART.map).filter((n) => /^i_/.test(n)).forEach((n, i) => put(n, 18 + (i % 18) * 25, 232 + Math.floor(i / 18) * 27));
+  Object.keys(ART.map).filter((n) => /^h_/.test(n)).sort().forEach((n, i) => put(n, 18 + (i % 15) * 30, 292 + Math.floor(i / 15) * 32));
+  Object.keys(ART.map).filter((n) => /^(s_|dust|hit_|cut_|coin|net_|neck|spit|flag_red|b_)/.test(n)).sort().forEach((n, i) => put(n, 16 + (i % 15) * 30, 400 + Math.floor(i / 15) * 28));
+  ['rings_8', 'rings_3', 'ringm_5'].forEach((n, i) => put(n, 330 + i * 44, 205));
+}; im.src = ART.img;
+</script>

@@ -1,0 +1,850 @@
+// THE PICTURE. Draws what the rules in game.js do, and turns taps into purchases. Art comes from art.js (made by tools/bake-art.js).
+// One art pixel is two game px. The arena is drawn in arena px, the same the rules use; AY is where it starts on the screen.
+const W = CFG.W, HC = CFG.hero, AH = CFG.arena.h, AY = 78;
+const HP_Y = AY + AH, INFO_Y = HP_Y + 32, TAB_Y = INFO_Y + 38, LIST_Y = TAB_Y + 48, LIST_X = 44, LIST_W = 452, PITCH = 76, ROW_H = 72;
+const INK = '#2b1d1a', CREAM = '#f4ecd4', GOLD = '#f2d27a', DIM = '#6a4c36', LIME = '#c8e08a', ROSE = '#ffb09a';
+const FONT = '"Jersey 10", "Courier New", monospace';   // drawn on a 10 px grid: only sizes 20, 30, 40 and 50 stay sharp
+const LOOK = { walker: 'foe', runner: 'run', brute: 'giant', head: 'head' };
+const TAU = Math.PI * 2, STEP = [0, 1, 0, 2];
+const turn = (k, a) => ((Math.round(a / TAU * ART.turns[k]) % ART.turns[k]) + ART.turns[k]) % ART.turns[k];
+const facing = (x, y, tx, ty) => Math.atan2(tx - x, -(ty - y));
+const fitH = () => { const g = document.getElementById('game'), w = g.clientWidth || 540, h = g.clientHeight || 1170; return w > h * 0.72 ? 1170 : clamp(Math.round(270 * h / w) * 2, 1060, 1300); };
+
+Object.assign(Play.prototype, {
+  // ---------- building blocks ----------
+  pic(parent, x, y, frame, scale = 2) { const i = this.add.image(x, y, 'art', frame).setScale(scale); parent?.add(i); return i; },
+  px(parent, x, y, w, h, color, alpha = 1) { const i = this.add.image(x, y, 'art', 'px').setOrigin(0).setScale(w, h).setTint(color).setAlpha(alpha); parent?.add(i); return i; },
+  txt(parent, x, y, s, size, color, ox = 0, oy = 0.5, line = 0) {
+    const t = this.add.text(x, y, s, { fontFamily: FONT, fontSize: size + 'px', color, stroke: INK, strokeThickness: line, align: ox === 0.5 ? 'center' : ox ? 'right' : 'left' }).setOrigin(ox, oy);
+    parent?.add(t);
+    return t;
+  },
+  plate(parent, x, y, w, h, color) {
+    const n = this.add.nineslice(x, y, 'art', 'b_' + color, w / 2, h / 2, 3, 3, 3, 5).setOrigin(0).setScale(2);
+    n.look = 'b_' + color;
+    n.wear = (f) => { if (n.look !== f) { n.look = f; n.setFrame(f); n.updateVertices(); } return n; };
+    parent?.add(n);
+    return n;
+  },
+  // a button is a plate that sinks when pressed. on() says whether it can be used now
+  button(parent, x, y, w, h, color, label, size, cb, o = {}) {
+    const b = { parent, x, y, w, h, color, cb, on: () => true, size, ...o, img: this.plate(parent, x, y, w, h, color) };
+    b.t = this.txt(parent, x + w / 2, y + h / 2 - 2, label, size, INK, 0.5);
+    b.set = (color, label, ink = color === 'gold' || color === 'cream' || color === 'tan' ? INK : CREAM) => { b.color = color; b.t.setText(label).setColor(ink); b.draw(); return b; };
+    b.draw = () => { b.img.wear('b_' + b.color + (b.down ? '_d' : '')); b.t.y = b.y + b.h / 2 - 2 + (b.down ? 4 : 0); if (b.extra) for (const q of b.extra) q.y = q.y0 + (b.down ? 4 : 0); };
+    b.press = (d) => { if (b.down !== d) { b.down = d; b.draw(); } };
+    b.show = (v) => { b.hidden = !v; b.img.setVisible(v); b.t.setVisible(v); if (b.extra) for (const q of b.extra) q.setVisible(v); };
+    b.set(color, label);
+    return b;
+  },
+  bar(parent, x, y, w, h, fill) {
+    const back = this.add.nineslice(x, y, 'art', 'bar', w / 2, h / 2, 2, 2, 2, 2).setOrigin(0).setScale(2);
+    parent.add(back);
+    const mk = (f) => this.pic(parent, x + 2, y + 2, 'fill_' + f, 1).setOrigin(0).setScale(w - 4, (h - 4) / 12);
+    const ghost = mk('linen'), f = mk(fill), b = { back, ghost, fill: f, v: 1, g: 1, w: w - 4 };
+    b.look = (k) => { if (b.k !== k) { b.k = k; f.setFrame('fill_' + k); } };
+    // the lost part stays pale for a moment, so you can see how much a hit took
+    b.set = (v, dt) => { v = clamp(v, 0, 1); if (v >= b.g) b.g = v; else if ((b.wait = (b.wait || 0.25) - dt) <= 0) { b.g = Math.max(v, b.g - dt * 1.6); b.wait = 0.001; } if (v < b.v - 1e-4 && b.g - b.v < 0.01) b.wait = 0.25; b.v = v; f.scaleX = Math.round(b.w * v / 2) * 2; ghost.scaleX = Math.round(b.w * b.g / 2) * 2; };
+    b.show = (v) => { back.setVisible(v); f.setVisible(v); ghost.setVisible(v); };
+    return b;
+  },
+
+  // ---------- setup ----------
+  create() {
+    if (!this.textures.exists('art')) this.textures.addAtlas('art', SHEET, { frames: Object.fromEntries(Object.entries(ART.map).map(([k, [x, y, w, h, l, t, fw, fh]]) => [k, { frame: { x, y, w, h }, rotated: false, trimmed: true, spriteSourceSize: { x: l, y: t, w, h }, sourceSize: { w: fw, h: fh } }])) });
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches && !loadSave().opt) Object.assign(this.S.opt, { shake: 0.4, flash: 0 });
+    this.flying = { grain: 0, stone: 0, den: 0 };   // collected but still in the air: hidden from the counters
+    this.men = new Map(); this.anims2 = []; this.cheers = {}; this.tipQ = []; this.modals = []; this.btns = [];
+    this.shotSeen = 1e9; this.aim = 0; this.loose = 0; this.kick = { x: 0, y: 0 }; this.crowdT = 0; this.party = 0; this.gasp = 0; this.hurtGlow = 0; this.goldShown = this.S.gold;
+    this.allyCd = { net: 1, shield: 1, wolf: 1 };
+    this.buildPanel();
+    this.buildArena();
+    this.buildTop();
+    this.buildWait();
+    this.tweens.timeScale = SPEED;   // arrows and coins must keep up with ?speed
+    this.relayout();
+    this.enterStage();
+    this.applyAway();
+    this.time.addEvent({ delay: CFG.save.everyS * 1000, loop: true, callback: () => this.saveGame() });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.saveGame(); else this.applyAway(); });
+    window.addEventListener('pagehide', () => this.saveGame());
+    window.addEventListener('resize', () => { if (fitH() !== CFG.H) this.relayout(); });
+    this.input.on('pointerdown', (p) => this.touch(p));
+    this.input.on('pointermove', (p) => this.drag(p));
+    this.input.on('pointerup', (p) => this.release(p));
+    this.input.on('pointerupoutside', (p) => this.release(p));
+    this.input.on('gameout', () => this.release(null));
+    this.input.on('wheel', (p, o, dx, dy) => { if (!this.modals.length) { this.fling = 0; this.scrollBy(dy); } });
+  },
+
+  // only the list below the arena grows and shrinks with the screen
+  relayout() {
+    CFG.H = fitH();
+    this.scale.setGameSize(W, CFG.H);
+    for (const p of this.pillars) p.foot.y = CFG.H - 28;
+    this.scrollBy(0);
+  },
+
+  buildPanel() {
+    const S = this.S;
+    this.pic(null, 0, HP_Y, 'board').setOrigin(0).setDepth(0);
+    this.lists = {};
+    const list = (k, top, n) => { const c = this.add.container(LIST_X, top).setDepth(2); return this.lists[k] = { c, top, h: n * PITCH + 4, y: 0, rows: [] }; };
+    // every row: a picture, two or three lines, and one button. Tapping anywhere on the row presses its button
+    const row = (L, i, k, act) => {
+      const y = i * PITCH, r = { k, y, L, act, bg: this.plate(L.c, 0, y, LIST_W, ROW_H, 'cream') };
+      r.flash = this.plate(L.c, 0, y, LIST_W, ROW_H, 'flash').setAlpha(0);
+      r.shine = this.px(L.c, 0, y + 2, 14, ROW_H - 10, 0xffffff, 0).setVisible(false);
+      L.rows.push(r);
+      return r;
+    };
+    const H = list('hero', LIST_Y, UP.length);
+    UP.forEach((u, i) => {
+      const r = row(H, i, u.k, () => this.tapBuy(r)), y = r.y;
+      r.icon = this.pic(H.c, 32, y + 26, `i_${u.k}_0`); r.x0 = 32;
+      r.lv = this.txt(H.c, 32, y + 54, '', 20, CREAM, 0.5, 0.5, 4);
+      r.name = this.txt(H.c, 66, y + 20, u.name, 30, INK); r.val = this.txt(H.c, 66, y + 47, '', 30, DIM);
+      r.btn = this.button(H.c, LIST_W - 118, y + 7, 110, 54, 'gold', '', 30, r.act, { list: H, row: r, hold: () => this.canBuy(u.k) });
+      r.auto = this.button(H.c, LIST_W - 208, y + 13, 84, 42, 'blue', '', 20, () => this.cycleAuto(u.k), { list: H });
+      r.auto.show(false);
+    });
+    const Rm = list('rome', LIST_Y + 30, BK.length);
+    BK.forEach((k, i) => {
+      const r = row(Rm, i, k, () => this.tapBuild(r)), y = r.y;
+      r.icon = this.pic(Rm.c, 40, y + 34, `h_${k}_0`); r.x0 = 40;
+      r.name = this.txt(Rm.c, 80, y + 20, R.b[k].name, 30, INK); r.lv = this.txt(Rm.c, 0, y + 21, '', 20, DIM); r.val = this.txt(Rm.c, 80, y + 47, '', 30, DIM);
+      r.lv.x = 80 + r.name.width + 8;
+      r.btn = this.button(Rm.c, LIST_W - 126, y + 7, 118, 54, 'gold', '', 30, r.act, { list: Rm, row: r, hold: () => this.canBuild(k) });
+      r.cost = [0, 1].map(() => ({ s: this.pic(Rm.c, 0, 0, 's_grain'), t: this.txt(Rm.c, 0, 0, '', 20, INK) }));
+      r.btn.extra = r.cost.flatMap((c) => [c.s, c.t]);
+    });
+    const T = list('trials', LIST_Y, Object.keys(CFG.trials.t).length);
+    Object.entries(CFG.trials.t).forEach(([k, t], i) => {
+      const r = row(T, i, k, () => this.tapTrial(k)), y = r.y;
+      r.name = this.txt(T.c, 14, y + 13, t.name, 30, INK); r.val = this.txt(T.c, 14, y + 33, t.rule, 20, DIM); r.win = this.txt(T.c, 14, y + 50, t.win, 20, '#46582a');
+      r.lv = this.txt(T.c, LIST_W - 146, y + 14, '', 20, DIM, 1);
+      r.btn = this.button(T.c, LIST_W - 138, y + 7, 130, 54, 'gold', '', 30, r.act, { list: T, row: r });
+    });
+    this.thumb = this.px(null, 498, LIST_Y, 4, 40, 0xd9a63e).setDepth(3);
+
+    // the header hides rows that scroll up
+    const g = this.head = this.add.container(0, 0).setDepth(10);
+    this.headBoard = this.pic(g, 0, HP_Y, 'board').setOrigin(0);
+    this.resLine = this.add.container(0, LIST_Y - 2); g.add(this.resLine);
+    this.resTxt = Object.keys(RES).map((k, i) => { const x = LIST_X + 4 + i * 154; return { k, x: x + 10, sign: this.pic(this.resLine, x + 10, 12, 's_' + k), t: this.txt(this.resLine, x + 26, 12, '', 30, CREAM, 0, 0.5, 4), rate: this.txt(this.resLine, 0, 14, '', 20, '#d9c8a2', 0, 0.5, 4) }; });
+    this.pillars = [0, W - 36].map((x) => {
+      this.px(g, x ? x - 6 : x + 32, HP_Y + 30, 10, 700, 0x1a0e08, 0.3);
+      this.pic(g, x, HP_Y + 56, 'p_shaft').setOrigin(0); this.pic(g, x, HP_Y + 30, 'p_cap').setOrigin(0);
+      return { foot: this.pic(g, x, 0, 'p_foot').setOrigin(0) };
+    });
+    this.hpBar = this.bar(g, 0, HP_Y, W, 30, 'red');
+    this.hpTxt = this.txt(g, W / 2, HP_Y + 14, '', 30, CREAM, 0.5, 0.5, 4);
+    this.heartPics = [0, 1, 2].map((i) => this.pic(g, W / 2 + (i - 1) * 34, HP_Y + 15, 's_heart').setVisible(false));
+    this.coinPic = this.pic(g, 60, INFO_Y + 18, 's_coin');
+    this.goldTxt = this.txt(g, 78, INFO_Y + 18, '', 40, GOLD, 0, 0.5, 4);
+    this.gloryTxt = this.txt(g, 494, INFO_Y + 18, '', 30, '#f0a080', 1, 0.5, 4);
+    this.gloryPic = this.pic(g, 0, INFO_Y + 17, 's_laurel');
+    this.tabs = ['hero', 'rome', 'trials'].map((k, i) => {
+      const b = this.button(g, LIST_X + i * 134, TAB_Y, 128, 44, 'brown', '', 30, () => this.openTab(k));
+      b.dot = this.pic(g, b.x + 120, TAB_Y + 4, 's_coin', 2).setVisible(false);
+      return Object.assign(b, { k });
+    });
+    const m = this.menuBtn = this.button(g, LIST_X + 402, TAB_Y, 50, 44, 'brown', '', 30, () => this.openMenu());
+    m.extra = [10, 18, 26].map((d) => { const q = this.px(g, m.x + 14, TAB_Y + d, 22, 4, 0xf4ecd4); q.y0 = q.y; return q; });
+  },
+
+  buildTop() {
+    const g = this.add.container(0, 0).setDepth(10);
+    this.pic(g, 0, -640, 'board').setOrigin(0);   // the same wood as below
+    this.px(g, 0, AY - 2, W, 2, 0x2b1d1a);
+    this.stageTxt = this.txt(g, W / 2, 17, '', 40, CREAM, 0.5, 0.5, 4);
+    this.killTxt = this.txt(g, W - 12, 17, '', 30, '#d9c8a2', 1, 0.5, 4);
+    this.prog = this.bar(g, 150, 34, 240, 10, 'gold'); this.prog.ghost.setAlpha(0);
+    this.crowdBar = this.bar(g, 6, 47, W - 12, 28, 'bronze'); this.crowdBar.ghost.setAlpha(0);
+    for (const t of CFG.hype.tiers.slice(0, -1)) this.px(g, 8 + (W - 16) * t / 100, 49, 2, 24, 0x2b1d1a, 0.7);
+    this.hypeTxt = this.txt(g, W / 2, 60, '', 30, CREAM, 0.5, 0.5, 4);
+    this.streakTxt = this.txt(g, 16, 61, '', 20, '#ffd8a0', 0, 0.5, 4);
+  },
+
+  // a dashed circle, one thin art pixel wide, cut off at the wall. Several frames let the dashes creep round
+  ringPic(key, rad, dash, color, frames) {
+    const A = CFG.arena, r = Math.round(rad / 2), n = 2 * r + 5, m = r + 2;
+    if (this.textures.exists(key)) this.textures.remove(key);
+    const t = this.textures.createCanvas(key, n * frames, n), c = t.getContext();
+    for (let f = 0; f < frames; f++) {
+      const steps = Math.round(TAU * r * 1.5), per = TAU * r / Math.round(TAU * r / (dash * 1.8));
+      for (let i = 0; i < steps; i++) {
+        const q = i / steps * TAU, x = Math.round(Math.cos(q) * r), y = Math.round(Math.sin(q) * r), on = (q * r + f / frames * per) % per < dash;
+        if (!on || Math.hypot(HC.x + x * 2 - A.x, HC.y + y * 2 - A.y) > A.r - 4) continue;
+        c.fillStyle = color; c.fillRect(f * n + m + x, m + y, 1, 1);
+      }
+      t.add(f, 0, f * n, 0, n, n);
+    }
+    t.refresh();
+    return this.add.image(HC.x, HC.y, key, 0).setScale(2);
+  },
+
+  buildArena() {
+    // everything in here shakes together
+    const w = this.world = this.add.container(0, AY).setDepth(5), layer = () => { const c = this.add.container(0, 0); w.add(c); return c; };
+    this.floor = this.pic(w, -16, -16, 'arena').setOrigin(0);
+    this.gCrowd = layer(); this.gRing = layer(); this.gNeck = layer(); this.gMen = layer(); this.gFx = layer();
+    const A = CFG.arena;
+    this.fans = ART.fans.map(([x, y, look, t]) => { const d = Math.hypot(A.x - x * 2, A.y - y * 2); return { img: this.pic(this.gCrowd, x * 2, y * 2, `fan${look}_${t}_0`), n: `fan${look}_${t}_`, x: x * 2, y: y * 2, ix: Math.round((A.x - x * 2) / d) * 2, iy: Math.round((A.y - y * 2) / d) * 2, a: Math.atan2(y * 2 - A.y, x * 2 - A.x), ph: rnd(0, 9), sp: rnd(1.5, 4), mood: Math.random(), pose: 0, up: 0 }; });
+    this.flags = [[76, 18, 'red'], [176, 6, 'blue'], [352, 6, 'gold'], [452, 18, 'red'], [20, 480, 'gold'], [506, 480, 'blue'], [70, 558, 'red'], [456, 558, 'gold']].map(([x, y, c], i) => ({ img: this.pic(this.gCrowd, x, y, `flag_${c}_0`), c, i }));
+    this.rangeRing = this.ringPic('range', CFG.weapons.bow.range, 7, '#f4ecd4', 8).setAlpha(0.75);
+    this.closeRing = this.ringPic('close', CFG.hype.closeZone, 4, '#c84c38', 1).setAlpha(0.8);
+    this.gRing.add([this.closeRing, this.rangeRing]);
+    this.hero = this.pic(this.gMen, HC.x, HC.y, 'hero_0_0');
+    this.allies = Object.fromEntries(Object.entries(CFG.warriors.k).map(([k, a]) => [k, { a, look: { net: 'net', shield: 'guard', wolf: 'beast' }[k], img: this.pic(this.gMen, a.x, a.y, 'net_0_0'), act: 0, ox: 0, oy: 0 }]));
+    this.wolf = { img: this.pic(this.gMen, 0, 0, 'wolf_0_0'), x: this.allies.wolf.a.x + 34, y: this.allies.wolf.a.y + 14, run: null };
+    this.bits = Array.from({ length: 140 }, () => ({ img: this.px(this.gFx, 0, 0, 4, 4, 0xffffff).setVisible(false), life: 0 }));   // small square bits, reused
+    this.bitAt = 0;
+
+    // coloured edges: red when hurt, gold when the crowd roars
+    const t = this.textures.createCanvas('edge', 135, 149), c = t.getContext(), B4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+    for (let y = 0; y < 149; y++) for (let x = 0; x < 135; x++) { const q = Math.max(0, 1 - Math.min(x, 134 - x, y, 148 - y) / 26) ** 1.6 * 16; if (q > B4[(y & 3) * 4 + (x & 3)] + 0.5) { c.fillStyle = '#ffffff'; c.fillRect(x, y, 1, 1); } }
+    t.refresh();
+    this.edge = this.add.image(0, AY, 'edge').setOrigin(0).setScale(4).setDepth(6).setAlpha(0);
+
+    // words and numbers don't shake, so they stay readable
+    const o = this.over = this.add.container(0, AY).setDepth(8);
+    this.bossBar = this.bar(o, 116, 6, 308, 22, 'bronze');
+    this.bossTxt = this.txt(o, W / 2, 16, 'BOSS', 20, CREAM, 0.5, 0.5, 4);
+    this.bossBar.show(false); this.bossTxt.setVisible(false);
+    this.nums = Array.from({ length: 22 }, () => this.txt(o, 0, 0, '', 20, CREAM, 0.5, 0.5, 4).setVisible(false)); this.numAt = 0;
+    this.bannerTxt = this.txt(o, W / 2, 200, '', 40, CREAM, 0.5, 0.5, 6).setAlpha(0);
+    this.trialTxt = this.txt(o, W / 2, 46, '', 20, '#e8d4ff', 0.5, 0.5, 4);
+    this.dbg = this.txt(o, 8, AH - 14, '', 20, '#e6d6ac', 0, 0.5, 4);
+  },
+
+  // ---------- touch: rows act when you let go, so a scroll never buys anything ----------
+  hits(p) {
+    const top = this.modals.at(-1), L = this.lists[this.S.tab];
+    const at = (b) => { const m = b.parent; return p.x >= m.x + b.x && p.x < m.x + b.x + b.w && p.y >= m.y + b.y && p.y < m.y + b.y + b.h; };
+    if (top) return top.btns.find((b) => !b.hidden && at(b));
+    const free = this.btns.find((b) => !b.hidden && at(b));
+    if (free) return free;
+    const h = this.tabs.concat(this.menuBtn || []).find(at);
+    if (h) return h;
+    if (p.y < L.top) return null;
+    for (const r of L.rows) { if (r.auto && !r.auto.hidden && at(r.auto)) return r.auto; if (at({ parent: L.c, x: 0, y: r.y, w: LIST_W, h: ROW_H })) return r.btn; }
+    return null;
+  },
+  touch(p) {
+    if (this.finger) this.release(null);
+    const b = this.hits(p), L = this.lists[this.S.tab];
+    this.fling = 0;
+    this.finger = { id: p.id, b, y: p.y, y0: p.y, x0: p.x, list: !this.modals.length && p.y > L.top ? L : null, at: performance.now() + 380, run: this.S.run, t: performance.now(), v: 0 };
+    b?.press(true);
+  },
+  drag(p) {
+    const f = this.finger;
+    if (!f || p.id !== f.id) return;
+    if (!f.moved && Math.abs(p.y - f.y0) > 10 && f.list && !f.held) { f.moved = true; f.b?.press(false); f.b = null; f.y = p.y; }
+    if (f.b && !f.held && (Math.abs(p.x - f.x0) > 60 || Math.abs(p.y - f.y0) > 40)) { f.b.press(false); f.b = null; }
+    if (!f.moved) return;
+    const now = performance.now(), dy = f.y - p.y;
+    f.v = f.v * 0.6 + dy / Math.max(8, now - f.t) * 0.4; f.t = now; f.y = p.y;
+    this.scrollBy(dy);
+  },
+  release(p) {
+    const f = this.finger;
+    if (!f || (p && p.id !== f.id)) return;
+    this.finger = null;
+    f.b?.press(false);
+    if (p && f.moved) this.fling = performance.now() - f.t < 80 ? f.v * 16 : 0;
+    if (p && f.b && !f.held && !f.b.hidden) { this.buzz(8); f.b.cb(f.b); }
+  },
+  // holding a row keeps buying it; stops when the run changes, so a trial ending can't spend your main gold
+  holdTick() {
+    const f = this.finger, now = performance.now();
+    if (Math.abs(this.fling || 0) > 0.2) { this.scrollBy(this.fling); this.fling *= 0.94; }
+    if (!f?.b?.hold || now < f.at) return;
+    if (this.modals.length || f.run !== this.S.run) return this.release(null);
+    if (!f.b.hold()) return;
+    f.held = true; f.at = now + 110;
+    f.b.cb(f.b);
+  },
+  scrollBy(dy) {
+    for (const [k, L] of Object.entries(this.lists)) {
+      const on = k === this.S.tab, max = Math.max(0, L.h - (CFG.H - L.top));
+      if (on) L.y = clamp(L.y + dy, 0, max);
+      L.c.setVisible(on).y = L.top - Math.round(L.y);
+      if (on) { const v = CFG.H - L.top; this.thumb.setVisible(max > 0).setScale(4, Math.round(v * v / L.h)).y = L.top + L.y * v / L.h; }
+    }
+  },
+  openTab(k) {
+    const open = k === 'hero' || (k === 'rome' ? this.romeOpen() : this.trialsOpen());
+    if (!open) return this.cheer('locked', (k === 'rome' ? 'ROME opens after stage ' + R.openBoss : 'TRIALS open after stage ' + CFG.trials.t.string.at), W / 2, AH - 60, 30, CREAM, 900);
+    this.S.tab = k;
+    this.refresh(); this.redraw();
+  },
+
+  // ---------- shop feedback ----------
+  tapBuy(r) { if (this.buy(r.k)) this.fxBuy(r.k); else this.refuse(r, !this.banned(r.k)); this.refresh(); },
+  tapBuild(r) {
+    const was = this.houseLook(r.k), n = this.S.b[r.k];
+    if (!this.build(r.k)) { this.refuse(r); return this.refresh(); }
+    this.bought(r);
+    r.icon.setFrame(`h_${r.k}_${this.houseLook(r.k)}`).setAlpha(1);
+    this.tweens.killTweensOf(r.icon);
+    r.icon.setScale(2.7, 1.1); this.tweens.add({ targets: r.icon, scaleX: 2, scaleY: 2, duration: 380, ease: 'Back.easeOut' });
+    for (const x of [-22, 0, 22]) this.flip('dust', 5, r.L.c, r.icon.x + x, r.y + 56, 14);
+    if (this.houseLook(r.k) !== was && n) this.flip('hit', 4, r.L.c, r.icon.x, r.y + 30, 12, 3);
+    if (R.b[r.k].prod && R.doubleAt.includes(this.S.b[r.k])) this.cheer('double', R.b[r.k].name + ' DOUBLED!', W / 2, 250, 40, GOLD, 1300);
+    this.saveGame();
+    this.refresh();
+  },
+  houseLook(k) { const n = this.S.b[k], at = R.look[R.b[k].kind === 'big' ? 'big' : 'steady']; return at.filter((x) => n >= x).length; },
+  // the row lights up, its number jumps, gold bits leave the button
+  bought(r, auto) {
+    this.tweens.killTweensOf(r.flash);
+    r.flash.setAlpha(this.S.opt.flash ? auto ? 0.45 : 0.75 : 0.25); this.tweens.add({ targets: r.flash, alpha: 0, duration: 260 });
+    this.tweens.killTweensOf(r.val);
+    r.val.setScale(1.18); this.tweens.add({ targets: r.val, scale: 1, duration: 220, ease: 'Back.easeOut' });
+    if (!auto) { this.buzz(14); for (let i = 0; i < 7; i++) this.spark(r.L.c, r.btn.x + rnd(10, r.btn.w - 10), r.y + 14, i % 3 ? 0xf2d27a : 0xfff6d8); }
+  },
+  fxBuy(k, auto) {
+    const r = this.lists.hero.rows.find((x) => x.k === k), now = performance.now();
+    if (this.S.tab === 'hero') this.bought(r, auto);
+    r.play = 0;   // the picture acts out what you bought
+    if (now - (this.auraAt || 0) < 450) return;
+    this.auraAt = now;
+    const i = this.pic(this.gFx, HC.x, HC.y - 26, `i_${k}_0`).setAlpha(0.95);   // and it reaches the hero
+    this.tweens.add({ targets: i, y: HC.y - 74, duration: 620, ease: 'Quad.easeOut' });
+    this.tweens.add({ targets: i, alpha: 0, delay: 380, duration: 240, onComplete: () => i.destroy() });
+    for (let j = 0; j < 8; j++) this.bit(HC.x + rnd(-20, 20), HC.y + rnd(-6, 18), 0, rnd(-90, -40), rnd(0.35, 0.6), 0xf2d27a, 4, 0);
+  },
+  refuse(r, poor = true) {
+    this.tweens.killTweensOf(r.btn);
+    r.no = 0.28;
+    if (poor) { this.goldRed = r.L === this.lists.hero ? 0.35 : 0; this.resRed = r.L === this.lists.rome ? 0.35 : 0; }
+    this.buzz(25);
+  },
+  buzz(ms) { if (this.S.opt.buzz) try { navigator.vibrate?.(ms); } catch { /* not allowed here */ } },
+  spark(parent, x, y, color) {
+    const q = this.px(parent, x, y, 4, 4, color);
+    this.tweens.add({ targets: q, x: x + rnd(-34, 34), y: y - rnd(16, 46), duration: rnd(240, 420), ease: 'Quad.easeOut' });
+    this.tweens.add({ targets: q, alpha: 0, delay: 200, duration: 200, onComplete: () => q.destroy() });
+  },
+
+  // ---------- fight feedback. Small hits get small effects, big ones get the screen ----------
+  flip(name, n, parent, x, y, fps, scale = 2, o = {}) { const img = this.pic(parent, x, y, name + '_0', scale); if (o.rot) img.setRotation(o.rot); this.anims2.push({ img, name, n, fps, t: 0 }); return img; },
+  bit(x, y, vx, vy, life, color, size = 4, g = 260) {
+    const b = this.bits[this.bitAt = (this.bitAt + 1) % this.bits.length];
+    Object.assign(b, { x, y, vx, vy, life, full: life, g }); b.img.setVisible(true).setAlpha(1).setTint(color).setScale(size).setPosition(x, y);
+  },
+  spray(x, y, a, spread, n, speed, colors, size = 4) { for (let i = 0; i < n; i++) { const q = a + rnd(-spread, spread), v = speed * rnd(0.4, 1); this.bit(x, y, Math.cos(q) * v, Math.sin(q) * v, rnd(0.2, 0.45), colors[i % colors.length], size); } },
+  fxShot(t, n, land) {
+    const a = this.aim = facing(HC.x, HC.y, t.x, t.y), ux = Math.sin(a), uy = -Math.cos(a), i = Math.round(a / TAU * 32);
+    this.loose = 0.09; this.kick.x = -ux * 4; this.kick.y = -uy * 4;
+    const ar = this.pic(this.gFx, HC.x + ux * 26, HC.y + uy * 26, 'arrow_' + ((i % 32) + 32) % 32);
+    if (n > 1.5) ar.setTint(0xffe08a);
+    this.tweens.add({ targets: ar, x: t.x - ux * 12, y: t.y - uy * 12, duration: CFG.feel.arrowMs, onComplete: () => { ar.destroy(); land(); } });
+  },
+  fxHit(e, crit) {
+    const s = this.men.get(e), a = Math.atan2(e.y - HC.y, e.x - HC.x), f = CFG.feel;
+    e.flash = f.flashS;
+    if (s) { const k = e.boss ? 2 : e.type === 'brute' ? 3 : 5; s.ox = Math.cos(a) * k * (crit ? 1.8 : 1); s.oy = Math.sin(a) * k * (crit ? 1.8 : 1); s.sq = crit ? 0.22 : 0.1; }
+    const x = e.x - Math.cos(a) * e.r * 0.6, y = e.y - Math.sin(a) * e.r * 0.6;
+    if (crit && performance.now() - (this.starAt || 0) > 70) { this.starAt = performance.now(); this.flip('hit', 4, this.gFx, x, y, 22); this.spray(x, y, a, 0.7, 5, 230, [0xf2d27a, 0xfff6d8]); }
+    else this.spray(x, y, a + Math.PI, 0.9, 2, 120, [0xece2c4, 0xd9c8a2]);
+  },
+  fxShield(e) {
+    if (e.shield > 0) return this.spray(e.x, e.y, Math.atan2(HC.y - e.y, HC.x - e.x), 0.8, 2, 140, [0xc4dcf0, 0x6c9ccc]);
+    this.number(e.x, e.y - e.r - 14, 'BROKEN', true, '#c4dcf0');
+    this.spray(e.x, e.y, 0, Math.PI, 14, 240, [0xc4dcf0, 0x6c9ccc, 0x1c2d52], 6);
+  },
+  fxKill(e) {
+    const s = this.men.get(e), a = Math.atan2(e.y - HC.y, e.x - HC.x), big = e.boss;
+    this.men.delete(e);
+    if (s) {   // falls away from the arrow and fades
+      const far = big ? 14 : 34;
+      for (const q of [s.bar, s.barBg, s.ring, s.web, ...(s.neck || [])]) q?.destroy();
+      s.img.setTintMode(Phaser.TintModes.MULTIPLY).setTint(0xc8a890);
+      this.gRing.add(s.img);   // under the living
+      this.tweens.add({ targets: s.img, x: e.x + Math.cos(a) * far, y: e.y + Math.sin(a) * far, rotation: rnd(0.5, 1.1) * (Math.random() < 0.5 ? 1 : -1), scaleX: 1.8, scaleY: 1.7, duration: big ? 500 : 240, ease: 'Quad.easeOut' });
+      this.tweens.add({ targets: s.img, alpha: 0, delay: big ? 900 : 260, duration: big ? 500 : 260, onComplete: () => s.img.destroy() });
+    }
+    this.flip('dust', 5, this.gFx, e.x, e.y + 6, big ? 9 : 15, big ? 6 : e.type === 'brute' ? 4 : 2);
+    const c = e.hydra || e.type === 'head' ? [0x94a45a, 0x66783a, 0xf2d27a] : [0xd06c4a, 0xd9c8a2, 0xa8a49c];
+    this.spray(e.x, e.y, a, big ? Math.PI : 1, big ? 40 : 6, big ? 380 : 210, c, big ? 6 : 4);
+    if (!big) return;
+    for (const [x, y, t] of [[-30, -20, 90], [26, 10, 180], [0, -34, 270], [-14, 24, 360]]) this.time.delayedCall(t, () => { this.flip('hit', 4, this.gFx, e.x + x, e.y + y, 14, 4); this.flip('dust', 5, this.gFx, e.x + x, e.y + y, 10, 4); });
+    this.party = 2.2; this.petals(46); this.buzz([30, 40, 60]);
+  },
+  fxHurt(e, dmg, share) {
+    const a = Math.atan2(HC.y - e.y, HC.x - e.x), now = performance.now(), k = 3 + 9 * Math.min(1, share / CFG.feel.hurtFull);
+    this.kick.x = Math.cos(a) * k; this.kick.y = Math.sin(a) * k;
+    this.heroFlash = 0.09;
+    this.hurtGlow = Math.max(this.hurtGlow, Math.min(1, 0.15 + share * 3));
+    this.barKick = Math.max(this.barKick || 0, Math.min(1, 0.2 + share * 4));
+    if (now - (this.cutAt || 0) > 90) {
+      this.cutAt = now;
+      this.flip('cut', 4, this.gFx, HC.x - Math.cos(a) * 6, HC.y - Math.sin(a) * 6, 22, share > 0.1 ? 3 : 2, { rot: a - Math.PI / 2 });
+      this.spray(HC.x, HC.y, a, 0.8, share > 0.1 ? 9 : 3, 200, [0xd06c4a, 0xf4ecd4]);
+    }
+    if (dmg) this.dmgNumber(this.heroNum || (this.heroNum = {}), HC.x, HC.y - HC.r - 8, dmg, share > 0.1, '#ff9a80', '-');
+    if (share > CFG.feel.bigHit) { this.gasp = 0.7; this.buzz(35); }
+  },
+  fxDeath() { this.flip('dust', 5, this.gFx, HC.x, HC.y, 9, 5); this.spray(HC.x, HC.y, 0, Math.PI, 24, 300, [0x3d6aa8, 0xece2c4, 0xd06c4a], 6); this.gasp = 1.6; this.hurtGlow = 1; this.buzz([60, 40, 90]); },
+  fxBite(e) {
+    const q = this.pic(this.gFx, e.x, e.y, 'spit', 2);
+    this.tweens.add({ targets: q, x: HC.x, y: HC.y, duration: 140, onComplete: () => { q.destroy(); this.spray(HC.x, HC.y, 0, Math.PI, 5, 150, [0x94a45a, 0xd4e08a]); } });
+  },
+  fxPierce(e) {
+    const a = Math.atan2(e.y - HC.y, e.x - HC.x), b = this.add.image(e.x, e.y, 'art', 'px').setOrigin(0, 0.5).setScale(520, 4).setRotation(a).setTint(0xf2d27a);
+    this.gFx.add(b);
+    this.tweens.add({ targets: b, alpha: 0, scaleY: 1, duration: 180, onComplete: () => b.destroy() });
+  },
+  fxAlly(k, a, e) {
+    const o = this.allies[k], x = e.x, y = e.y;
+    o.act = 0.3; o.face = facing(a.x, a.y, x, y);
+    if (k === 'net') { const q = this.pic(this.gFx, a.x, a.y, 'net_0x'); this.tweens.add({ targets: q, x, y, rotation: 5, duration: 160, onComplete: () => q.destroy() }); }
+    else if (k === 'wolf') { const w = this.wolf; w.run = { x: x - Math.sign(x - w.x) * 16, y, t: 0, fx: w.x, fy: w.y }; }
+    else { const d = Math.hypot(x - a.x, y - a.y) || 1; o.ox = (x - a.x) / d * 16; o.oy = (y - a.y) / d * 16; this.flip('hit', 4, this.gFx, x, y, 22); }
+  },
+  fxGlory(n) {
+    this.tweens.killTweensOf(this.gloryTxt);
+    this.gloryTxt.setScale(1.3); this.tweens.add({ targets: this.gloryTxt, scale: 1, duration: 300, ease: 'Back.easeOut' });
+    this.number(450, AH - 26, '+' + fmt(+n.toFixed(1)) + ' GLORY', true, '#f0a080');
+  },
+  petals(n) { for (let i = 0; i < n; i++) this.bit(rnd(0, W), rnd(-60, 120), rnd(-30, 30), rnd(60, 150), rnd(1.2, 2.4), [0xac4430, 0xd06c4a, 0xece2c4, 0xf2d27a][i % 4], 4, 20); },
+
+  // quick hits on the same target add up in one number instead of stacking
+  dmgNumber(who, x, y, d, crit, color, pre = '') {
+    const n = who.num, now = performance.now();
+    if (!n || n.t.used !== n.used || now - n.at > 400) { const t = this.number(x, y, pre + fmt(d) + (crit ? '!' : ''), crit, color); who.num = { t, used: t.used, sum: d, crit, at: now }; return; }
+    n.sum += d;
+    if (crit && !n.crit) { n.crit = true; n.t.setColor(color || GOLD).setFontSize(30); }
+    n.t.setText(pre + fmt(n.sum) + (n.crit ? '!' : ''));
+  },
+  number(x, y, s, crit, color) {
+    const t = this.nums[this.numAt = (this.numAt + 1) % this.nums.length], dur = crit ? 800 : 550;
+    this.tweens.killTweensOf(t);
+    t.used = (t.used || 0) + 1;
+    t.setText(s).setFontSize(crit ? 30 : 20).setColor(color || (crit ? GOLD : CREAM)).setPosition(Math.round(clamp(x + rnd(-10, 10), 40, W - 40)), Math.round(Math.max(20, y))).setVisible(true).setAlpha(1).setScale(crit ? 0.5 : 1);
+    this.tweens.add({ targets: t, y: t.y - (crit ? 54 : 32), duration: dur, ease: 'Quad.easeOut' });
+    this.tweens.add({ targets: t, alpha: 0, delay: dur * 0.55, duration: dur * 0.45, onComplete: () => t.setVisible(false) });
+    if (crit) this.tweens.add({ targets: t, scale: 1, duration: 200, ease: 'Back.easeOut' });
+    return t;
+  },
+  coin(x, y, amount, delay) {
+    const run = this.S.run, c = this.pic(null, x, y + AY, 'coin_0').setDepth(20), a = rnd(0, TAU);
+    this.anims2.push({ img: c, name: 'coin', n: 4, fps: 14, t: rnd(0, 1), loop: true });
+    this.tweens.chain({ targets: c, tweens: [
+      { x: x + Math.cos(a) * 18, y: y + AY + Math.sin(a) * 12 - 10, delay, duration: 130, ease: 'Quad.easeOut' },
+      { x: this.coinPic.x, y: this.coinPic.y, duration: 380, ease: 'Cubic.easeIn', onComplete: () => {
+        c.destroy();
+        if (run !== this.S.run) return;   // a coin from the other run
+        this.S.gold += amount;
+        this.coinPop = 1;
+        this.refresh();
+      } }] });
+  },
+  // one reusable text per kind, so a 5-kill swing doesn't stack five labels
+  cheer(kind, s, x, y, size, color, hold) {
+    const t = this.cheers[kind] || (this.cheers[kind] = this.txt(this.over, x, y, '', size, color, 0.5, 0.5, 6));
+    this.tweens.killTweensOf(t);
+    this.over.bringToTop(t);
+    t.setText(s).setFontSize(size).setColor(color).setPosition(x, y).setAlpha(1).setScale(0.4);
+    this.tweens.add({ targets: t, scale: 1, duration: 200, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: t, alpha: 0, delay: 200 + hold, duration: 250 });
+    if (kind === 'roar') { this.petals(60); this.buzz([20, 30, 20]); }
+    if (kind === 'slain' || kind === 'trialWon') { this.party = 3; this.petals(60); }
+  },
+  banner(s, color, size, hold) {
+    const t = this.bannerTxt;
+    this.tweens.killTweensOf(t);
+    t.setText(s).setColor(color).setFontSize(size).setAlpha(1).setScale(0.3);
+    this.tweens.add({ targets: t, scale: 1, duration: 260, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: t, alpha: 0, delay: 260 + hold, duration: 300 });
+  },
+  // each tip shows once per save, one at a time
+  tip(k, s) {
+    if (JUMP || this.S.tips[k]) return;
+    this.S.tips[k] = 1;
+    this.tipQ.push(s);
+    if (this.tipQ.length === 1) this.nextTip();
+  },
+  nextTip() {
+    const t = this.txt(null, W / 2, 0, this.tipQ[0], 30, CREAM, 0.5), w = Math.ceil(t.width / 4) * 4 + 36, h = Math.ceil(t.height / 4) * 4 + 24;
+    const b = this.plate(this.over, (W - w) / 2, 66, w, h, 'dark');
+    this.over.add(t); t.y = 66 + h / 2 - 2;
+    this.time.delayedCall(5000, () => { t.destroy(); b.destroy(); this.tipQ.shift(); if (this.tipQ.length) this.nextTip(); });
+  },
+
+  // ---------- keeping the words up to date ----------
+  refresh() { this.stale = true; },
+  redraw() {
+    const S = this.S, boss = this.isBossStage(), m = this.rule(), hero = S.tab === 'hero', auto = S.trial ? [] : this.automated();
+    this.stale = false;
+    this.floor.setTint(m.tint || 0xffffff);
+    this.stageTxt.setText('STAGE ' + S.stage);
+    this.killTxt.setText(boss ? 'BOSS' : S.kills + '/' + this.killsNeeded()).setColor(boss ? '#f0a080' : '#d9c8a2');
+    this.trialTxt.setText(S.trial ? m.name + ': beat stage ' + m.goal + (m.hearts ? ', three hearts' : ', one life') : '');
+    this.goldTxt.setText(fmt(S.gold));
+    this.gloryTxt.setText('GLORY ' + fmt(Math.floor(S.glory)));
+    this.gloryPic.x = 494 - this.gloryTxt.width - 18;
+    if (auto.length) this.tip('auto', 'Tap the blue button to choose\nwhat gets bought first.');
+    if (UP.some((u) => this.canBuy(u.k))) this.tip('buy', 'Tap an upgrade to buy it.\nHold it to keep buying.');
+    const anyBuy = UP.some((u) => this.canBuy(u.k)), anyBuild = BK.some((k) => this.canBuild(k)), anyTrial = !S.trial && Object.entries(CFG.trials.t).some(([k, t]) => !this.won(k) && this.trueBest() > t.at);
+    for (const b of this.tabs) {
+      const on = b.k === S.tab, open = b.k === 'hero' || (b.k === 'rome' ? this.romeOpen() : this.trialsOpen());
+      b.t.setFontSize(open ? 30 : 20);
+      b.set(on ? 'gold' : open ? 'brown' : 'grey', open ? b.k.toUpperCase() : b.k.toUpperCase() + '\nstage ' + (b.k === 'rome' ? R.openBoss : CFG.trials.t.string.at));
+      b.t.setLineSpacing(-6);
+      b.dot.setVisible(!on && open && (b.k === 'hero' ? anyBuy : b.k === 'rome' ? anyBuild : anyTrial));
+    }
+    this.resLine.setVisible(S.tab === 'rome');
+    this.headBoard.setCrop(0, 0, 270, (this.lists[S.tab].top - HP_Y) / 2 - 2);
+    if (hero) this.drawHeroList(auto); else if (S.tab === 'rome') this.drawRomeList(); else this.drawTrialList();
+    this.scrollBy(0);
+  },
+  // a row that you can suddenly afford gets one glint
+  afford(r, ok) {
+    if (ok && r.ok === false && !r.shine.visible) { r.shine.setVisible(true).setAlpha(0.55).x = 4; this.tweens.add({ targets: r.shine, x: LIST_W - 20, alpha: 0.1, duration: 420, ease: 'Sine.easeInOut', onComplete: () => r.shine.setVisible(false) }); }
+    r.ok = ok;
+    r.bg.wear(ok ? 'b_cream' : 'b_tan');
+  },
+  fit(t, s, room) { t.setFontSize(30).setText(s); if (t.width > room) t.setFontSize(20); return t; },
+  drawHeroList(auto) {
+    const S = this.S;
+    for (const r of this.lists.hero.rows) {
+      const u = UP_BY[r.k], l = S.lv[r.k], cm = this.metaMul(r.k), cur = u.val(l) * cm, next = u.val(l + 1) * cm, maxed = next === cur, ok = this.canBuy(r.k), mode = this.autoMode(r.k), a = auto.includes(r.k);
+      this.afford(r, ok);
+      r.lv.setText('Lv ' + l);
+      this.fit(r.val, maxed ? u.show(cur) : u.show(cur) + ' > ' + u.show(next), a ? 172 : 262);
+      if (this.banned(r.k)) r.btn.set('grey', this.shopClosed() ? 'CLOSED' : 'SEALED', '#ffd0b0');
+      else r.btn.set(ok ? 'gold' : 'grey', maxed ? 'MAX' : fmt(this.cost(r.k)), ok ? INK : '#e4d6b4');
+      r.auto.show(a);
+      if (a) r.auto.set({ OFF: 'grey', LOW: 'blue', NORMAL: 'blue', HIGH: 'green' }[mode], 'AUTO\n' + mode, mode === 'OFF' ? '#d8c8a8' : CREAM).t.setLineSpacing(-6);
+    }
+  },
+  // what a building does now and after the next level
+  effect(k) {
+    const b = R.b[k], l = this.S.b[k], two = (pre, f, post = '') => pre + (l ? f(l) + ' > ' : '') + f(l + 1) + post;
+    if (b.prod) return two('', (n) => fmt(+this.made(k, n).toFixed(2)), ' ' + RES[b.res].name.toLowerCase() + '/s') + (l && R.doubleAt.includes(l + 1) ? ' DOUBLE!' : '');
+    const pct = (per) => (n) => '+' + Math.round(per * n * 100) + '%', mul = (m, from = 1) => (n) => 'x' + (from * m ** n).toFixed(2);
+    if (b.gold) return two('Gold ', pct(b.gold));
+    if (b.hp) return two('Max HP ', pct(b.hp));
+    if (b.spd) return two('Speed ', pct(b.spd));
+    if (b.dmg) return two('Damage ', mul(b.dmg));
+    if (b.hype) return two('Full crowd ', mul(b.hype, CFG.hype.goldMult.at(-1)));
+    return two('Glory ', mul(b.fame));
+  },
+  drawRomeList() {
+    const S = this.S, rate = this.rates();
+    for (const t of this.resTxt) { const n = Math.max(0, S.res[t.k] - this.flying[t.k]); t.t.setText(n < 1000 ? String(Math.floor(n)) : fmt(n)); t.rate.setText('+' + fmt(+rate[t.k].toFixed(1)) + '/s').x = t.x + 22 + t.t.width; }
+    for (const r of this.lists.rome.rows) {
+      const k = r.k, l = S.b[k], need = this.gloryNeed(k), locked = S.glory < need, can = this.canBuild(k), costs = this.bCost(k);
+      this.afford(r, can);
+      r.icon.setFrame(`h_${k}_${this.houseLook(k)}`).setAlpha(l ? 1 : 0.45);
+      r.lv.setText(l ? 'Lv ' + l : 'NEW');
+      this.fit(r.val, this.effect(k), 236);
+      r.btn.set(can ? 'gold' : 'grey', locked ? fmt(need) + '\nGLORY' : '', locked ? '#ffc8b0' : INK).t.setFontSize(20).setLineSpacing(-4);
+      r.cost.forEach((c, i) => {
+        const q = locked ? null : costs[i]; c.s.setVisible(!!q); c.t.setVisible(!!q);
+        if (!q) return;
+        const one = costs.length === 1, mid = r.btn.x + r.btn.w / 2, y = r.btn.y + 25 + (one ? 0 : i ? 12 : -12);
+        c.t.setFontSize(one ? 30 : 20).setText(fmt(q[1])).setColor(S.res[q[0]] >= q[1] ? (can ? INK : '#f4ecd4') : can ? INK : '#ffb8a0');
+        c.s.setFrame('s_' + q[0]).setScale(2); c.s.x = Math.round(mid - (c.t.width + 24) / 2) + 10; c.t.x = c.s.x + 14;
+        c.s.y0 = c.t.y0 = y; c.s.y = c.t.y = y + (r.btn.down ? 4 : 0);
+      });
+    }
+  },
+  drawTrialList() {
+    const S = this.S;
+    for (const r of this.lists.trials.rows) {
+      const t = CFG.trials.t[r.k], won = this.won(r.k), here = S.trial === r.k, locked = this.trueBest() <= t.at, ready = !won && !locked && !S.trial, armed = this.armed === r.k;
+      this.afford(r, ready || here);
+      r.lv.setText(!won && S.tried[r.k] ? 'best ' + S.tried[r.k] + '/' + t.goal : '');
+      r.btn.set(won ? 'green' : here ? 'red' : ready ? armed ? 'green' : 'gold' : 'grey', won ? 'WON' : armed ? 'SURE?' : here ? 'GIVE UP' : locked ? 'STAGE ' + t.at : ready ? 'START' : 'BUSY', ready && !armed ? INK : CREAM);
+    }
+  },
+  // two taps to start or leave
+  tapTrial(k) {
+    const S = this.S, t = CFG.trials.t[k], r = this.lists.trials.rows.find((x) => x.k === k);
+    if (this.won(k)) return;
+    if ((S.trial && S.trial !== k) || this.trueBest() <= t.at) return this.refuse(r, false);
+    if (this.armed !== k) { this.armed = k; this.time.delayedCall(2500, () => { if (this.armed === k) this.armed = null; this.refresh(); }); }
+    else { this.armed = null; if (S.trial) this.endTrial(false); else this.startTrial(k); }
+    this.refresh();
+  },
+
+  // ---------- windows ----------
+  modal(w, h, title) {
+    const c = this.add.container(0, 0).setDepth(40 + this.modals.length), m = { c, btns: [], x: (W - w) / 2, y: Math.round((CFG.H - h) / 4) * 2, w, h };
+    this.px(c, 0, 0, W, 1400, 0x140a06, 0.72);
+    this.plate(c, m.x - 6, m.y - 6, w + 12, h + 16, 'gold'); this.plate(c, m.x, m.y, w, h, 'dark');
+    if (title) this.txt(c, W / 2, m.y + 34, title, 40, GOLD, 0.5, 0.5, 4);
+    m.text = (x, y, s, size, color) => this.txt(c, x, m.y + y, s, size, color, 0.5, 0.5);
+    m.button = (x, y, bw, bh, color, label, cb, size = 30) => { const b = this.button(c, x - bw / 2, m.y + y, bw, bh, color, label, size, cb); m.btns.push(b); return b; };
+    m.close = () => { this.modals = this.modals.filter((q) => q !== m); c.destroy(); this.paused = this.modals.length > 0; };
+    this.modals.push(m);
+    this.paused = true;
+    return m;
+  },
+  openMenu() {
+    if (this.paused) return;
+    const S = this.S, O = S.opt, m = this.modal(480, 690, 'MENU');
+    m.button(W / 2, 68, 420, 62, 'gold', 'BACK TO THE GAME', () => { m.close(); this.saveGame(); });
+    const names = { shake: () => 'SHAKE: ' + (O.shake > 0.9 ? 'FULL' : O.shake ? 'LOW' : 'OFF'), flash: () => 'FLASHES: ' + (O.flash ? 'FULL' : 'SOFT'), buzz: () => 'VIBRATION: ' + (O.buzz ? 'ON' : 'OFF') };
+    const opt = (k, x, y, w, next) => { const b = m.button(x, y, w, 56, 'blue', names[k](), () => { O[k] = next(); b.set('blue', names[k]()); if (k === 'shake') this.shake(0.7); if (k === 'buzz') this.buzz(40); }); };
+    opt('shake', 162, 146, 204, () => (O.shake > 0.9 ? 0.4 : O.shake ? 0 : 1)); opt('flash', 378, 146, 204, () => (O.flash ? 0 : 1));
+    if (navigator.vibrate) opt('buzz', 162, 210, 204, () => (O.buzz ? 0 : 1));
+    if (document.documentElement.requestFullscreen) m.button(378, 210, 204, 56, 'blue', 'FULL SCREEN', () => { m.close(); if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); });
+    m.text(W / 2, 296, 'TESTING', 30, '#c9a88c');
+    const stats = () => 'STATS: ' + (S.stats ? 'ON' : 'OFF'), speed = () => 'SPEED x' + SPEED;
+    const a = m.button(162, 318, 204, 56, 'brown', stats(), () => { S.stats = !S.stats; a.set('brown', stats()); }), b = m.button(378, 318, 204, 56, 'brown', speed(), () => { SPEED = SPEED < 3 ? 3 : SPEED < 10 ? 10 : 1; this.tweens.timeScale = SPEED; b.set('brown', speed()); });
+    m.text(W / 2, 396, 'Try a later stage (your save is kept)', 20, CREAM);
+    Object.keys(JUMPS).forEach((n, i) => m.button(126 + i * 144, 412, 132, 56, 'brown', n, () => { location.search = '?jump=' + n; }));
+    m.button(W / 2, 482, 420, 56, 'brown', 'PRETEND I WAS AWAY 8 HOURS', () => { m.close(); this.lastSeen = Date.now() - 28800e3; this.applyAway(); });
+    if (JUMP) return m.button(W / 2, 604, 420, 56, 'brown', 'BACK TO MY SAVE', () => { location.search = ''; });
+    let armed = false;   // two taps, so a stray thumb can't erase progress
+    const e = m.button(W / 2, 604, 420, 56, 'red', 'ERASE MY SAVE', () => {
+      if (armed) return wipe();
+      armed = true; e.set('gold', 'SURE? TAP AGAIN TO ERASE');
+      this.time.delayedCall(2500, () => { armed = false; if (e.t.active) e.set('red', 'ERASE MY SAVE'); });
+    });
+  },
+  showAway(s, push, gain) {
+    const got = Object.keys(gain), full = s >= CFG.save.offlineCapH * 3600, n = this.affordable(), m = this.modal(460, 230 + got.length * 48 + (push ? 40 : 0), 'WHILE YOU WERE AWAY');
+    m.text(W / 2, 72, 'Rome worked for ' + (s < 60 ? Math.round(s) + ' seconds' : s < 7200 ? Math.round(s / 60) + ' minutes' : +(s / 3600).toFixed(1) + ' hours') + (full ? ' (stores full)' : ''), 20, CREAM);
+    let y = 112;
+    const from = {};
+    for (const k of got) { const t = m.text(W / 2 + 16, y, '+' + fmt(Math.floor(gain[k])) + ' ' + RES[k].name, 40, RES[k].color); this.pic(m.c, W / 2 - t.width / 2 - 10, m.y + y, 's_' + k, 3); from[k] = m.y + y; y += 48; }
+    if (push) { m.text(W / 2, y, 'Hero at stage ' + this.S.stage + (push.up ? ' (new best ' + this.S.best + ')' : '') + '  +' + fmt(push.gold) + ' gold', 20, GOLD); y += 36; }
+    m.text(W / 2, y, n ? 'Enough for ' + n + (n > 1 ? ' upgrades!' : ' upgrade!') : 'Saving up for the next upgrade', 20, LIME);
+    m.button(W / 2, y + 22, 300, 72, 'gold', 'COLLECT', () => { m.close(); this.S.tab = 'rome'; this.payout(gain, from); }, 40);
+  },
+  // The loot is already saved. This only shows it landing, then the crowd greets you with a free ROAR.
+  payout(gain, from) {
+    const keys = Object.keys(gain), N = 12;
+    this.calm = this.clock + 4.5;   // a waiting warrior lets the welcome finish first
+    for (const k of keys) this.flying[k] = gain[k];
+    this.redraw();
+    keys.forEach((k, i) => {
+      const t = this.resTxt.find((x) => x.k === k);
+      for (let j = 0; j < N; j++) {
+        const c = this.pic(null, W / 2, from[k], 's_' + k).setDepth(43);
+        this.tweens.chain({ targets: c, tweens: [
+          { x: W / 2 + rnd(-190, 190), y: from[k] + rnd(-70, 70), duration: 280, ease: 'Quad.easeOut' },
+          { x: t.x, y: LIST_Y + 10, delay: i * 350 + j * 45, duration: 380, ease: 'Cubic.easeIn', onComplete: () => {
+            c.destroy();
+            this.flying[k] -= gain[k] / N;
+            this.refresh();
+            this.tweens.killTweensOf(t.sign); t.sign.setScale(3); this.tweens.add({ targets: t.sign, scale: 2, duration: 160, ease: 'Back.easeOut' });
+          } }] });
+      }
+    });
+    this.time.delayedCall(280 + (keys.length - 1) * 350 + N * 45 + 400, () => {
+      for (const k of keys) this.flying[k] = 0;
+      const S = this.S;
+      if (!S.trial) { S.hype = 100; S.roar = CFG.hype.roarTime; S.tier = this.hypeTier(); }   // no Glory, so reopening can't farm it
+      this.shake(0.6);
+      this.cheer('roar', 'ROME WELCOMES YOU!', W / 2, 250, 40, GOLD, 1500);
+      this.refresh();
+    });
+  },
+  offerWarrior() {
+    const S = this.S, m = this.modal(516, 400, 'A WARRIOR JOINS YOU');
+    m.text(W / 2, 70, 'Choose who fights beside you', 20, CREAM);
+    Object.entries(CFG.warriors.k).forEach(([k, a], i) => {
+      const x = 102 + i * 168, l = S.team[k];
+      const b = m.button(x, 94, 158, 280, 'cream', '', () => {
+        S.team[k]++;
+        m.close();
+        this.cheer('joined', a.short + (l ? ' LEVEL ' + (l + 1) + '!' : ' JOINS YOU!'), W / 2, 250, 40, LIME, 1300);
+        this.party = 1.5;
+        this.refresh(); this.saveGame();
+      });
+      const art = this.pic(m.c, x, m.y + 150, { net: 'net', shield: 'guard', wolf: 'beast' }[k] + '_12_0', 3), bits = [art, m.text(x, 212, a.name, 20, INK), m.text(x, 264, l ? a.up : a.does, 20, DIM), m.text(x, 340, l ? 'LEVEL ' + (l + 1) : 'NEW', 30, '#46582a')];
+      if (k === 'wolf') bits.push(this.pic(m.c, x + 44, m.y + 164, 'wolf_12_0', 2));
+      for (const q of bits) q.y0 = q.y;
+      b.extra = bits;
+    });
+  },
+  // the fight stands still until you tap: a gift after a giant, or the break before a wave
+  buildWait() {
+    const mk = (x, w, color, k) => { const b = this.button(this.over, x - w / 2, 286, w, 100, color, '', 30, () => this.choose(k)); this.btns.push(b); return b; };
+    this.waitUi = { gold: mk(143, 230, 'gold', 'gold'), heal: mk(397, 230, 'green', 'heal'), wave: mk(270, 440, 'gold', 'wave') };
+    this.waitWas = undefined;
+    for (const b of Object.values(this.waitUi)) b.show(false);
+  },
+  drawWait() {
+    const S = this.S, w = S.wait, m = this.rule(), U = this.waitUi, now = w ? (w.wave ? 'wave' + S.stage : 'gift' + w.gold) : '';
+    if (now === this.waitWas) return;
+    this.waitWas = now;
+    for (const [k, b] of Object.entries(U)) b.show(!!w && (k === 'wave') === !!w.wave);
+    if (!w) return;
+    const name = (n) => { if (n > m.goal) return ''; const v = this.wave(n); return n % CFG.stage.bossEvery ? v.n + ' ' + v.name : 'BOSS'; };
+    if (w.wave) U.wave.set('gold', 'NEXT: ' + name(S.stage) + (name(S.stage + 1) ? ', then ' + name(S.stage + 1) : '') + '\nTHE SHOP IS OPEN\nTap here to fight. Gold grows ' + Math.round(m.interest * 100) + '%').t.setFontSize(20);
+    else { U.gold.set('gold', 'TAKE GOLD\n+' + fmt(w.gold)); U.heal.set('green', 'HEAL\n+' + Math.round(m.gift.heal * 100) + '% HP'); }
+  },
+
+  // ---------- every frame ----------
+  drawMen(dt, rdt) {
+    const S = this.S, fall = Math.exp(-14 * rdt), soft = !S.opt.flash, t = this.clock;
+    for (const [e, s] of this.men) if (e.dead || !S.enemies.includes(e)) { for (const q of [s.img, s.bar, s.barBg, s.ring, s.web, ...(s.neck || [])]) q?.destroy(); this.men.delete(e); }
+    for (const e of S.enemies) {
+      if (e.dead) continue;
+      let s = this.men.get(e);
+      if (!s) {
+        const k = e.boss ? (e.hydra ? 'hydra' : 'boss') : LOOK[e.type];
+        s = { k, img: this.pic(this.gMen, e.x, e.y, k + '_0_0'), ph: rnd(0, 4), ox: 0, oy: 0, sq: 0, x: e.x, y: e.y };
+        if (!e.boss) { s.barBg = this.px(this.gFx, 0, 0, e.r * 2 + 4, 8, 0x2b1d1a).setVisible(false); s.bar = this.px(this.gFx, 0, 0, e.r * 2, 4, 0xc84c38).setVisible(false); }
+        if (e.type === 'head') { s.neck = Array.from({ length: 7 }, () => this.pic(this.gNeck, 0, 0, 'neck')); s.grow = 0; }
+        if (e.shield > 0 || e.boss) s.ring = this.pic(this.gFx, 0, 0, 'rings_8').setVisible(false);
+        this.men.set(e, s);
+      }
+      s.ox *= fall; s.oy *= fall; s.sq *= fall;
+      if (e.go) s.ph += dt * (3 + Math.hypot(e.x - s.x, e.y - s.y) / Math.max(dt, 0.004) * 0.05);
+      s.x = e.x; s.y = e.y;
+      let x = e.x, y = e.y, a = facing(e.x, e.y, HC.x, HC.y);
+      if (e.go) a += Math.sin(s.ph * 1.57) * 0.08;
+      const winding = e.wind > 0;
+      if (e.strike > 0) { const q = Math.sin(clamp(e.strike / CFG.feel.strikeS, 0, 1) * Math.PI) * (e.boss ? 10 : 6); x += Math.sin(a) * q; y -= Math.cos(a) * q; }
+      if (winding) { x -= Math.sin(a) * 8 + Math.sin(t * 60) * 1.5; y += Math.cos(a) * 8; }   // leans back before the charge
+      if (s.neck) {   // the head grows out of the body on a swaying neck
+        s.grow = Math.min(1, s.grow + rdt * 3.5); const b = e.neck, q = 1 - (1 - s.grow) ** 3, sway = Math.sin(t * 3 + e.r + s.ph) * 7;
+        x = b.x + (x - b.x) * q + sway; y = b.y + (y - b.y) * q;
+        s.neck.forEach((n, i) => { const u = (i + 1) / 9; n.setPosition(b.x + (x - b.x) * u + Math.sin(u * 3.1) * sway, b.y + (y - b.y) * u); });
+      }
+      x += s.ox; y += s.oy;
+      const n = turn(s.k, a), last = s.k === 'hydra' ? STEP[Math.floor(s.ph) % 4] : e.strike > 0 || e.dash ? (s.k === 'head' ? 1 : 3) : s.k === 'head' ? (e.atk < 0.3 ? 1 : 0) : e.go ? STEP[Math.floor(s.ph) % 4] : 0;
+      s.img.setFrame(`${s.k}_${n}_${last}`).setPosition(Math.round(x), Math.round(y)).setScale(2 * (1 + s.sq), 2 * (1 - s.sq * 0.7));
+      s.img.setVisible(Math.hypot(e.x - CFG.arena.x, e.y - CFG.arena.y) < CFG.arena.r + 34);
+      const hot = winding && Math.sin(t * (soft ? 6 : 18)) > 0, white = e.flash > 0 && !soft;
+      const mode = white ? 'w' : e.flash > 0 ? 'p' : hot || (s.k === 'head' && e.atk < 0.35) ? 'g' : e.slow > 0 ? 's' : '';
+      if (mode !== s.mode) { s.mode = mode; s.img.setTintMode(white ? Phaser.TintModes.FILL : Phaser.TintModes.MULTIPLY).setTint({ w: 0xfff8e4, p: 0xffd0c0, g: 0xffd070, s: 0xb8dce0, '': 0xffffff }[mode]); }
+      if (s.bar) { const v = e.hp < e.maxHp; s.bar.setVisible(v); s.barBg.setVisible(v); if (v) { const bx = Math.round(x) - e.r, by = Math.round(y) - e.r - 16; s.barBg.setPosition(bx - 2, by - 2); s.bar.setPosition(bx, by).setScale(Math.max(2, Math.round(e.r * 2 * Math.max(0, e.hp / e.maxHp))), 4); } }
+      if (s.ring) {
+        const f = e.immune ? 8 : e.shield > 0 ? Math.max(1, Math.ceil(e.shield / e.shieldMax * 8)) : 0; s.ring.setVisible(f > 0 && s.img.visible);
+        if (f) s.ring.setFrame(`ring${e.boss ? 'l' : e.type === 'brute' ? 'm' : 's'}_${f}`).setPosition(Math.round(x), Math.round(y)).setScale(e.boss ? 2.4 : 2).setTint(e.immune ? 0xffe6a0 : 0xffffff);
+      }
+      if (e.slow > 0 && !s.web) s.web = this.pic(this.gFx, 0, 0, 'net_1x');
+      s.web?.setVisible(e.slow > 0).setPosition(Math.round(x), Math.round(y)).setAlpha(0.85);
+    }
+    // the hero
+    this.loose -= rdt; this.kick.x *= fall; this.kick.y *= fall;
+    const near = this.closest(CFG.weapons.bow.range);
+    if (near && this.loose <= 0) { const d = Math.atan2(Math.sin(facing(HC.x, HC.y, near.x, near.y) - this.aim), Math.cos(facing(HC.x, HC.y, near.x, near.y) - this.aim)); this.aim += d * Math.min(1, rdt * 14); }
+    this.heroFlash = Math.max(0, (this.heroFlash || 0) - rdt);
+    const safe = this.rule().hearts && S.t < S.safeT;
+    this.hero.setFrame(`hero_${turn('hero', this.aim)}_${this.loose > 0 ? 1 : 0}`).setPosition(Math.round(HC.x + this.kick.x), Math.round(HC.y + this.kick.y)).setAlpha(safe && Math.sin(t * 14) > 0 ? 0.5 : 1);
+    const hm = this.heroFlash > 0 ? (soft ? 'p' : 'r') : S.roar > 0 ? 'g' : '';
+    if (hm !== this.heroMode) { this.heroMode = hm; this.hero.setTintMode(hm === 'r' ? Phaser.TintModes.FILL : Phaser.TintModes.MULTIPLY).setTint({ r: 0xff7a60, p: 0xffb0a0, g: 0xffecb0, '': 0xffffff }[hm]); }
+    // warriors
+    for (const [k, o] of Object.entries(this.allies)) {
+      const on = !S.trial && S.team[k] > 0; o.img.setVisible(on);
+      if (k === 'wolf') this.wolf.img.setVisible(on);
+      if (!on) continue;
+      o.act -= rdt; o.ox *= Math.exp(-8 * rdt); o.oy *= Math.exp(-8 * rdt);
+      const f = near ? facing(o.a.x, o.a.y, near.x, near.y) : 0; o.face = o.act > 0 ? o.face : f;
+      o.img.setFrame(`${o.look}_${turn(o.look, o.face || 0)}_${o.act > 0 ? 1 : 0}`).setPosition(Math.round(o.a.x + o.ox), Math.round(o.a.y + o.oy));
+    }
+    const w = this.wolf, hx = this.allies.wolf.a.x + 34, hy = this.allies.wolf.a.y + 14;
+    let wa = near ? facing(w.x, w.y, near.x, near.y) : 0, wf = 0;
+    if (w.run) { const r = w.run; r.t += rdt * SPEED; const q = r.t < 0.16 ? r.t / 0.16 : Math.max(0, 1 - (r.t - 0.22) / 0.5), k = r.t >= 0.16 && r.t < 0.22 ? 1 : q, bx = r.t < 0.16 ? r.fx : hx, by = r.t < 0.16 ? r.fy : hy; w.x = bx + (r.x - bx) * k; w.y = by + (r.y - by) * k; wa = r.t < 0.2 ? facing(bx, by, r.x, r.y) : facing(r.x, r.y, hx, hy); wf = r.t > 0.14 && r.t < 0.24 ? 3 : STEP[Math.floor(t * 18) % 4]; if (r.t > 0.72) w.run = null; }
+    else { w.x = hx; w.y = hy; }
+    w.img.setFrame(`wolf_${turn('wolf', wa)}_${wf}`).setPosition(Math.round(w.x), Math.round(w.y));
+    this.gMen.list.sort((a, b) => a.y - b.y);
+  },
+  drawCrowd(rdt) {
+    this.party -= rdt; this.gasp -= rdt;
+    if ((this.crowdT -= rdt) > 0) return;
+    this.crowdT = 0.09;
+    const S = this.S, t = this.clock, roar = S.roar > 0 || this.party > 0, heat = roar ? 1 : S.hype / 100, wave = (t * 1.6) % (TAU + 2) - Math.PI - 1, still = this.gasp > 0 && !roar;
+    for (const f of this.fans) {
+      const beat = Math.floor(t * f.sp * (1 + heat) + f.ph) % 6, inWave = heat > 0.45 && Math.abs(f.a - wave) < 0.35, busy = f.mood < 0.25 + heat * 0.8;
+      const pose = still ? 0 : inWave || (roar && beat & 1) ? 2 : busy && beat < 2 && f.mood < heat ? 2 : busy && beat & 1 ? 1 : 0, up = !still && (inWave || (busy && beat & 1)) ? (roar ? 2 : 1) : 0;
+      if (pose !== f.pose) { f.pose = pose; f.img.setFrame(f.n + pose); }
+      if (up !== f.up) { f.up = up; f.img.setPosition(f.x + f.ix * up, f.y + f.iy * up); }
+    }
+    for (const g of this.flags) g.img.setFrame(`flag_${g.c}_${(Math.floor(t * 9) + g.i * 2) % 6}`);
+    if (S.opt.shake) this.rangeRing.setFrame(Math.floor(t * 7) % 8);
+  },
+  drawBars(rdt) {
+    const S = this.S, H = CFG.hype, m = this.rule(), roar = S.roar > 0, losing = m.drain && S.hype < 30, maxHp = this.stat('hp');
+    S.hypePulse = Math.max(0, S.hypePulse - rdt * 4);
+    this.crowdBar.set(S.hype / 100, rdt); this.crowdBar.look(losing ? 'red' : roar ? 'gold' : ['bronze', 'bronze', 'gold', 'gold', 'gold'][S.tier]);
+    this.hypeTxt.setText((losing ? 'LOSING THEM! ' + Math.ceil(S.hype) : roar ? 'ROAR! SPEED x' + H.roarSpeed : 'CROWD ' + Math.floor(S.hype)) + '   GOLD x' + this.hypeMult(S.tier)).setScale(1 + S.hypePulse * 0.12);
+    this.streakTxt.setText(S.streak >= H.streakMin ? 'STREAK ' + S.streak : '');
+    const boss = this.isBossStage(); this.prog.set(boss ? (S.boss ? 1 - S.boss.hp / S.boss.maxHp : 0) : S.kills / this.killsNeeded(), rdt);
+    // health
+    this.barKick = Math.max(0, (this.barKick || 0) - rdt * 4);
+    const kick = Math.round(Math.sin(this.clock * 70) * this.barKick * 5 * S.opt.shake), low = m.hearts ? S.hearts === 1 : S.hp / maxHp < CFG.feel.lowHp;
+    this.hpBar.set(m.hearts ? S.hearts / m.hearts : S.hp / maxHp, rdt);
+    for (const q of [this.hpBar.back, this.hpBar.fill, this.hpBar.ghost]) q.y = (q === this.hpBar.back ? HP_Y : HP_Y + 2) + kick;
+    this.hpTxt.setVisible(!m.hearts).y = HP_Y + 14 + kick;
+    this.heartPics.forEach((h, i) => h.setVisible(!!m.hearts && i < S.hearts));
+    // coloured edges
+    this.hurtGlow = Math.max(0, this.hurtGlow - rdt * 2.6);
+    const pulse = low && !this.paused ? 0.22 + 0.14 * Math.sin(this.clock * 5) : 0, red = Math.max(this.hurtGlow * (S.opt.flash ? 0.8 : 0.4), pulse);
+    if (red > 0.02) this.edge.setTint(0xb02a1c).setAlpha(red); else this.edge.setTint(0xffc850).setAlpha(roar ? 0.4 + 0.1 * Math.sin(this.clock * 6) : 0);
+    // boss
+    const b = S.boss; this.bossBar.show(!!b); this.bossTxt.setVisible(!!b);
+    if (b) { if (this.bossWas !== b) { this.bossBar.g = 1; this.bossBar.v = 1; } this.bossBar.set(b.hp / b.maxHp, rdt); this.bossTxt.setText(b.hydra ? (b.immune ? 'KILL THE HEADS' : 'THE HYDRA') : b.immune ? 'CHARGING!' : 'BOSS'); }
+    this.bossWas = b;
+    // counters
+    this.coinPop = Math.max(0, (this.coinPop || 0) - rdt * 7); this.goldRed = Math.max(0, (this.goldRed || 0) - rdt); this.resRed = Math.max(0, (this.resRed || 0) - rdt);
+    this.goldTxt.setScale(1 + this.coinPop * 0.14).setColor(this.goldRed > 0 ? '#ff8a70' : GOLD).x = 78 + (this.goldRed > 0 ? Math.round(Math.sin(this.clock * 60) * 3) : 0);
+    this.coinPic.setScale(2 + this.coinPop * 0.7);
+    this.resLine.x = this.resRed > 0 ? Math.round(Math.sin(this.clock * 60) * 3) : 0;
+  },
+  drawFx(rdt) {
+    for (const b of this.bits) { if (b.life <= 0) continue; b.life -= rdt; if (b.life <= 0) { b.img.setVisible(false); continue; } b.vy += b.g * rdt; b.x += b.vx * rdt; b.y += b.vy * rdt; b.img.setPosition(Math.round(b.x), Math.round(b.y)).setAlpha(Math.min(1, b.life / b.full * 2)); }
+    this.anims2 = this.anims2.filter((a) => {
+      if (!a.img.active) return false;
+      a.t += rdt * a.fps; const f = Math.floor(a.t);
+      if (!a.loop && f >= a.n) { a.img.destroy(); return false; }
+      a.img.setFrame(a.name + '_' + f % a.n);
+      return true;
+    });
+    for (const r of this.lists.hero.rows) if (r.play !== undefined) { r.play += rdt * 20; const f = Math.floor(r.play); if (f >= 6) { r.play = undefined; r.icon.setFrame(`i_${r.k}_0`); } else r.icon.setFrame(`i_${r.k}_${f}`); }
+    for (const r of this.lists[this.S.tab].rows) if (r.no > 0) { r.no -= rdt; const o = r.no > 0 ? Math.round(Math.sin(r.no * 70) * r.no * 26) : 0; r.btn.img.x = r.btn.x + o; r.btn.t.x = r.btn.x + r.btn.w / 2 + o; }
+    for (const b of this.tabs) if (b.dot.visible) b.dot.y = TAB_Y + 4 - Math.round(Math.abs(Math.sin(this.clock * 3)) * 3);
+  },
+
+  update(_time, delta) {
+    const S = this.S, F = CFG.feel, rdt = Math.min(delta, 50) / 1000;
+    this.clock = (this.clock || 0) + rdt;
+    // shake and pops run on real time, so they keep moving through a hit-stop
+    S.trauma = Math.max(0, S.trauma - F.traumaDecay * rdt);
+    const sh = S.trauma * S.trauma * S.opt.shake; S.shakeT += rdt * 30;
+    this.world.setPosition(Math.round(F.maxOffset * sh * Math.sin(S.shakeT * 1.7)), AY + Math.round(F.maxOffset * sh * Math.sin(S.shakeT * 2.3)));
+
+    this.holdTick();
+    if (!this.paused && !S.trial && this.picksLeft() > 0 && this.clock > (this.calm || 0)) this.offerWarrior();
+    const dt = rdt * SPEED * (performance.now() < S.stopUntil ? F.hitStopScale : 1) * (this.paused ? 0 : 1);
+    for (let n = Math.ceil(dt / 0.05), i = 0; i < n; i++) this.step(dt / n);
+    this.crowdRules(S.wait ? 0 : dt);
+    this.drawWait();
+    this.drawMen(dt, rdt);
+    this.drawCrowd(rdt);
+    this.drawBars(rdt);
+    this.drawFx(rdt);
+
+    S.dpsT += dt;
+    if (S.dpsT >= 1) { S.dps = S.dps * 0.5 + (S.dpsAcc / S.dpsT) * 0.5; S.dpsAcc = 0; S.dpsT = 0; }
+    if ((S.uiT -= rdt) <= 0) {
+      S.uiT = 0.25; this.stale = true;
+      this.hpTxt.setText(fmt(Math.max(0, Math.ceil(S.hp))) + ' / ' + fmt(Math.round(this.stat('hp'))));
+      const m = Math.floor(S.t / 60), s = String(Math.floor(S.t % 60)).padStart(2, '0');
+      this.dbg.setVisible(!!S.stats).setText(`${m}:${s}  dps ${fmt(Math.round(S.dps))}  best ${S.best}  deaths ${S.deaths}  roars ${S.roars}  fps ${Math.round(this.game.loop.actualFps)}` + (SPEED !== 1 ? `  x${SPEED}` : ''));
+    }
+    if (this.stale) this.redraw();
+  },
+});
+
+// ---------- start, once the art and the font are ready (without the font after 3 s) ----------
+const SHEET = new Image();
+let GAME;
+SHEET.onload = async () => {
+  await Promise.race([Promise.all([20, 30, 40].map((s) => document.fonts.load(s + 'px "Jersey 10"'))).catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
+  CFG.H = fitH();
+  GAME = new Phaser.Game({ type: Phaser.AUTO, parent: 'game', width: W, height: CFG.H, backgroundColor: '#2b1d1a', pixelArt: true, scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH }, scene: [Play] });
+};
+SHEET.src = ART.img;
