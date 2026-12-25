@@ -14,6 +14,9 @@ const turn = (k, a) => ((Math.round(a / TAU * ART.turns[k]) % ART.turns[k]) + AR
 const facing = (x, y, tx, ty) => Math.atan2(tx - x, -(ty - y));
 const fitH = () => { const g = document.getElementById('game'), w = g.clientWidth || 540, h = g.clientHeight || 1170; return w > h * 0.72 ? 1170 : clamp(Math.round(270 * h / w) * 2, 1060, 1300); };
 
+// how the stands behave: which share of them bobs, claps and waves, and how fast. Silent, then one line per crowd tier, then the full ROAR
+const CHEER = [[0, 0, 0, 1], [0.25, 0, 0, 1], [0.6, 0.25, 0, 1.2], [0.85, 0.6, 0.25, 1.5], [1, 0.9, 0.6, 1.9], [1, 1, 1, 2.4]];
+
 Object.assign(Play.prototype, {
   // ---------- building blocks ----------
   pic(parent, x, y, frame, scale = 2) { const i = this.add.image(x, y, 'art', frame).setScale(scale); parent?.add(i); return i; },
@@ -791,14 +794,14 @@ Object.assign(Play.prototype, {
     this.party -= rdt; this.gasp -= rdt;
     if ((this.crowdT -= rdt) > 0) return;
     this.crowdT = 0.09;
-    const S = this.S, t = this.clock, roar = S.roar > 0 || this.party > 0, heat = roar ? 1 : S.hype / 100, wave = (t * 1.6) % (TAU + 2) - Math.PI - 1, still = this.gasp > 0 && !roar;
+    const S = this.S, t = this.clock, roar = S.roar > 0 || this.party > 0, mood = roar ? 5 : S.hype < 5 ? 0 : 1 + S.tier, [moves, claps, waves, pace] = CHEER[mood], wave = (t * 1.6) % (TAU + 2) - Math.PI - 1, still = this.gasp > 0 && !roar;
     for (const f of this.fans) {
-      const beat = Math.floor(t * f.sp * (1 + heat) + f.ph) % 6, inWave = heat > 0.45 && Math.abs(f.a - wave) < 0.35, busy = f.mood < 0.25 + heat * 0.8;
-      const pose = still ? 0 : inWave || (roar && beat & 1) ? 2 : busy && beat < 2 && f.mood < heat ? 2 : busy && beat & 1 ? 1 : 0, up = !still && (inWave || (busy && beat & 1)) ? (roar ? 2 : 1) : 0;
+      const beat = Math.floor(t * f.sp * pace + f.ph) & 1, inWave = mood > 2 && Math.abs(f.a - wave) < 0.35;
+      const pose = still ? 0 : roar || inWave || (f.mood < waves && beat) ? 2 : f.mood < claps && beat ? 1 : 0, up = still ? 0 : roar ? 1 + beat : inWave || (f.mood < moves && beat) ? 1 : 0;
       if (pose !== f.pose) { f.pose = pose; f.img.setFrame(f.n + pose); }
       if (up !== f.up) { f.up = up; f.img.setPosition(f.x + f.ix * up, f.y + f.iy * up); }
     }
-    for (const g of this.flags) g.img.setFrame(`flag_${g.c}_${(Math.floor(t * 9) + g.i * 2) % 6}`);
+    for (const g of this.flags) g.img.setFrame(`${mood > 2 ? 'wave' : 'flag'}_${g.c}_${(Math.floor(this.flagT = (this.flagT || 0) + 0.3 + mood * 0.14) + g.i * 2) % 6}`);
     if (S.opt.shake) this.rangeRing.setFrame(Math.floor(t * 7) % 8);
   },
   drawBars(rdt) {
@@ -828,7 +831,7 @@ Object.assign(Play.prototype, {
     // coloured edges
     this.hurtGlow = Math.max(0, this.hurtGlow - rdt * 2.6);
     const pulse = low && !this.paused ? 0.22 + 0.14 * Math.sin(this.clock * 5) : 0, red = Math.max(this.hurtGlow * (S.opt.flash ? 0.8 : 0.4), pulse);
-    if (red > 0.02) this.edge.setTint(0xb02a1c).setAlpha(red); else this.edge.setTint(0xffc850).setAlpha(roar ? 0.4 + 0.1 * Math.sin(this.clock * 6) : 0);
+    if (red > 0.02) this.edge.setTint(0xb02a1c).setAlpha(red); else this.edge.setTint(0xffc850).setAlpha(roar ? 0.2 + 0.06 * Math.sin(this.clock * 6) : 0);
     // boss
     const b = S.boss; this.bossBar.show(!!b); this.bossTxt.setVisible(!!b);
     if (b) { if (this.bossWas !== b) { this.bossBar.g = 1; this.bossBar.v = 1; } this.bossBar.set(b.hp / b.maxHp, rdt); this.bossTxt.setText(b.hydra ? (b.immune ? 'Kill the heads' : 'THE HYDRA') : b.immune ? 'CHARGING!' : 'BOSS'); }

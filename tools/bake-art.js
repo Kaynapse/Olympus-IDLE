@@ -45,7 +45,7 @@ const MAN = {
     ...arc(-1.6, 3.4 - a * 5, 11, -132, -48, 7, 1.5, 4.5, 1.8, (i, n) => (i === 0 || i === n - 1 || i === 3 ? 'gold' : 'blue')), E(0, 0.8, 4.4, 4.6, 7, 5, 'steel'), C(-3.2, 0.8, 3.2, 0.8, 0.95, 12, 1.2, 'blue')],
   // wolf pelt over the shoulders, its ears on his head, and a short stick. Everyone on the hero's side wears blue, enemies wear red
   beast: (st, a) => [...feet(st * 0.4), E(0, 4.6, 6, 5, 1, 2.4, 'fur'), E(0, 0.6, 7.4, 4.3, 2, 4, 'blue'), C(-4.6, 3.4, 4.6, 3.4, 1.5, 5, 1, 'fur'), C(-6.4, -0.6, -5, -5.4, 1.5, 3, 1.6, 'skin'), C(6.4, -0.6, 6.4, -5.6 - a * 3, 1.5, 4, 1.6, 'skin'), C(6.4, -4 - a * 3, 6.6, -12 - a * 3, 0.8, 6, 0.9, 'wood'),
-    E(0, 0.2, 4.2, 4.6, 7, 5, 'fur'), E(-2.9, 2, 1.3, 1.6, 10.6, 1.4, 'hair'), E(2.9, 2, 1.3, 1.6, 10.6, 1.4, 'hair'), E(0, -3, 2, 1.7, 9, 1, 'skin')],
+    E(0, 0.2, 4.2, 4.6, 7, 5, 'fur'), E(-2.9, 2, 1.3, 1.6, 10.6, 1.4, 'hair'), E(2.9, 2, 1.3, 1.6, 10.6, 1.4, 'hair'), E(0, -3, 2, 1.7, 9, 1, 'skin'), C(-3.4, -0.6, 3.4, -0.6, 1, 12, 1, 'blue')],
   wolf: (st, a) => { const s = st * 2.6; return [C(-2.6, -2 - s, -4, -5.6 - s, 1.2, 0, 1.4, 'fur'), C(2.6, -2 + s, 4, -5.6 + s, 1.2, 0, 1.4, 'fur'), C(-2.6, 6 + s, -4.4, 8.4 + s, 1.3, 0, 1.4, 'fur'), C(2.6, 6 - s, 4.4, 8.4 - s, 1.3, 0, 1.4, 'fur'),
     C(0, 7, 1 + st * 2, 11.6, 1.5, 3, 1.8, 'fur'), C(1 + st * 2, 11.6, 2.4 + st * 3.4, 15.4, 1.3, 3, 1.4, 'fur'), C(0, -2, 0, 6.4, 3.5, 2, 4.4, 'fur'), E(0, -2, 4.4, 3.8, 2.6, 4.4, 'fur'),
     C(-3.4, -4.4, 3.4, -4.4, 1.5, 8.4, 1.2, 'blue'), C(-3.4, 1.4, 3.4, 1.4, 1.9, 6.2, 1, 'blue'), E(0, -7.6, 3.6, 3.2, 6, 3.6, 'fur'), C(0, -9.6, 0, -12.4 - a, 1.5, 6, 1.8, 'fur'), E(0, -13.4 - a, 1, 0.8, 8, 0.8, 'hair'), C(-2.6, -6.4, -3.4, -4.2, 1.1, 9, 1.6, 'hair'), C(2.6, -6.4, 3.4, -4.2, 1.1, 9, 1.6, 'hair')]; },
@@ -64,10 +64,11 @@ for (let i = 0; i < LOOKS; i++) {
   const body = [E(0, 0.6, 4.2, 2.6, 0, 2, tunic), E(0, 0.2, 2.1, 2.3, 3, 2, hair)], up = [C(-3.4, 0, -3.8, -4.2, 1.1, 2, 1, 'skin'), C(3.4, 0, 3.8, -4.2, 1.1, 2, 1, 'skin'), ...(cloth ? [E(4.2, -5.6, 2, 1.8, 5, 1, cloth)] : [])], clap = [C(-3.2, 0, -0.6, -3.6, 1, 2, 1, 'skin'), C(3.2, 0, 0.6, -3.6, 1, 2, 1, 'skin')];
   for (let t = 0; t < FAN_TURNS; t++) [body, [...body, ...clap], [...body, ...up]].forEach((l, j) => { const p = new Px(17, 17); fig(p, l, 8, 8, t / FAN_TURNS * PI * 2, 1, { r: 8, shadow: 0 }); add(`fan${i}_${t}_${j}`, p); });
 }
-for (const c of ['red', 'blue', 'gold']) for (let f = 0; f < 6; f++) {
+// flags hang calm or wave hard
+for (const [name, wave] of [['flag', 0.7], ['wave', 2.1]]) for (const c of ['red', 'blue', 'gold']) for (let f = 0; f < 6; f++) {
   const p = new Px(15, 18), t = f / 6 * PI * 2; p.rect(0, 1, 1, 17, OUT);
-  for (let i = 0; i < 12; i++) { const o = 3 + Math.round(Math.sin(t - i * 0.6) * 1.3 * i / 11), sh = Math.cos(t - i * 0.6); p.set(1 + i, o - 1, OUT); for (let j = 0; j < 7; j++) p.set(1 + i, o + j, RAMP[c][j === 3 ? 3 : sh > 0.2 ? 2 : 1]); p.set(1 + i, o + 7, OUT); }
-  add(`flag_${c}_${f}`, p);
+  for (let i = 0; i < 12; i++) { const o = 3 + Math.round(Math.sin(t - i * 0.6) * wave * i / 11), sh = Math.cos(t - i * 0.6); p.set(1 + i, o - 1, OUT); for (let j = 0; j < 7; j++) p.set(1 + i, o + j, RAMP[c][j === 3 ? 3 : sh > 0.2 ? 2 : 1]); p.set(1 + i, o + 7, OUT); }
+  add(`${name}_${c}_${f}`, p);
 }
 
 // ---------- things that fly and flash ----------
