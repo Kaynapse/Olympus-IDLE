@@ -562,12 +562,12 @@ class Play extends Phaser.Scene {
     if (guard) return this.hit(guard, base, knock, noCrit, color, n);
     const S = this.S, F = CFG.feel;
     if (e.immune) {
-      if (S.t >= (e.immT || 0)) { e.immT = S.t + 0.4; this.number(e.x, e.y - e.r, 'IMMUNE', false, '#a8c8e4'); }
+      if (S.t >= (e.immT || 0)) { e.immT = S.t + 0.4; this.number(e.x, e.y - e.r, 'IMMUNE', false, '#e0c49a'); }
       return;
     }
     if (e.shield > 0 && !e.armor) {   // Shield Wall: counts hits
       e.shield = Math.max(0, e.shield - n);
-      if (e.shield) this.number(e.x, e.y - e.r, 'clank', false, '#a8c8e4');
+      if (e.shield) this.number(e.x, e.y - e.r, 'clank', false, '#e0c49a');
       this.fxShield(e);
       return;
     }
@@ -578,7 +578,7 @@ class Play extends Phaser.Scene {
       const soak = Math.min(d, e.shield);
       e.shield -= soak; d -= soak; S.dpsAcc += soak;
       this.fxShield(e);
-      if (e.shield > 0) return this.dmgNumber(e, e.x, e.y - e.r, soak, crit, '#a8c8e4');
+      if (e.shield > 0) return this.dmgNumber(e, e.x, e.y - e.r, soak, crit, '#e0c49a');
       e.kb = CFG.armor.knock;
     }
     if (e.gates.length && e.hp - d <= e.maxHp * e.gates[0]) {   // stop at the mark and charge

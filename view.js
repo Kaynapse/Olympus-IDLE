@@ -373,9 +373,9 @@ Object.assign(Play.prototype, {
     else this.spray(x, y, a + Math.PI, 0.9, 2, 120, [0xece2c4, 0xd9c8a2]);
   },
   fxShield(e) {
-    if (e.shield > 0) return this.spray(e.x, e.y, Math.atan2(HC.y - e.y, HC.x - e.x), 0.8, 2, 140, [0xc4dcf0, 0x6c9ccc]);
-    this.number(e.x, e.y - e.r - 14, 'Broken', true, '#c4dcf0');
-    this.spray(e.x, e.y, 0, Math.PI, 14, 240, [0xc4dcf0, 0x6c9ccc, 0x1c2d52], 6);
+    if (e.shield > 0) return this.spray(e.x, e.y, Math.atan2(HC.y - e.y, HC.x - e.x), 0.8, 2, 140, [0xecd8b4, 0xc09a68]);
+    this.number(e.x, e.y - e.r - 14, 'Broken', true, '#ecd8b4');
+    this.spray(e.x, e.y, 0, Math.PI, 14, 240, [0xecd8b4, 0xc09a68, 0x5c4028], 6);
   },
   fxKill(e) {
     const s = this.men.get(e), a = Math.atan2(e.y - HC.y, e.x - HC.x), big = e.boss;

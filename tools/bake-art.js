@@ -90,7 +90,7 @@ const netTone = (x, y) => ((Math.round(x + y) % 4 === 0 || Math.round(x - y) % 4
 // a shield's strength: a ring of eight plates that break off one by one
 for (const [name, r] of [['s', 12], ['m', 17], ['l', 27]]) for (let n = 1; n <= 8; n++) {
   const R = r + 3, p = new Px(2 * R + 1, 2 * R + 1);
-  for (let y = 0; y <= 2 * R; y++) for (let x = 0; x <= 2 * R; x++) { const dx = x - R, dy = y - R, d = Math.hypot(dx, dy), q = ((Math.atan2(dx, -dy) / PI / 2 + 1) % 1) * 8, k = Math.floor(q), e = (q - k) * d * PI / 4; if (k >= n || Math.abs(d - r) > 2 || e < 1.2) continue; p.set(x, y, Math.abs(d - r) > 1.2 || e < 2 || e > d * PI / 4 - 0.8 ? '#1c2d52' : -dx - dy > 0 ? '#c4dcf0' : '#6c9ccc'); }
+  for (let y = 0; y <= 2 * R; y++) for (let x = 0; x <= 2 * R; x++) { const dx = x - R, dy = y - R, d = Math.hypot(dx, dy), q = ((Math.atan2(dx, -dy) / PI / 2 + 1) % 1) * 8, k = Math.floor(q), e = (q - k) * d * PI / 4; if (k >= n || Math.abs(d - r) > 2 || e < 1.2) continue; p.set(x, y, Math.abs(d - r) > 1.2 || e < 2 || e > d * PI / 4 - 0.8 ? '#4a3220' : -dx - dy > 0 ? '#ecd8b4' : '#c09a68'); }
   add(`ring${name}_${n}`, p);
 }
 
