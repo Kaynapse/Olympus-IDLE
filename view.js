@@ -938,7 +938,7 @@ Object.assign(Play.prototype, {
     // coloured edges
     this.hurtGlow = Math.max(0, this.hurtGlow - rdt * 2.6);
     const pulse = low && !this.paused ? 0.22 + 0.14 * Math.sin(this.clock * 5) : 0, red = roar ? pulse : Math.max(this.hurtGlow * (S.opt.flash ? 0.8 : 0.4), pulse);   // a roar stays gold, unless you are about to die
-    if (red > 0.02) this.edge.setTint(0xb02a1c).setAlpha(red); else this.edge.setTint(0xffc850).setAlpha(roar ? 0.28 + 0.06 * Math.sin(this.clock * 6) : 0);
+    if (red > 0.02) this.edge.setTint(0xb02a1c).setAlpha(red); else this.edge.setTint(0xffc850).setAlpha(roar ? 0.2 + 0.05 * Math.sin(this.clock * 6) : 0);
     // boss
     const b = S.boss;
     if (b && this.bossWas !== b) { this.bossBar.g = 1; this.bossBar.v = 1; }
