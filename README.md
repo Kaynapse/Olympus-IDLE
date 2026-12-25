@@ -2,9 +2,11 @@
 
 Idle arena defence prototype ("Rome 4"). Plain JavaScript and Phaser 4.3.0 from a CDN, with no build step.
 
-**Run it:** open `index.html` in a browser (needs internet for Phaser). To play on a phone on the same Wi-Fi, run `python -m http.server 8765` here and open `http://<computer's IP>:8765`.
+**Run it:** open `index.html` in a browser (needs internet for Phaser and the font). To play on a phone on the same Wi-Fi, run `python -m http.server 8765` here and open `http://<computer's IP>:8765`.
 
-- `game.js`: the whole game. All tuning numbers are in `CFG` at the top.
+- `game.js`: the rules, without any drawing. All tuning numbers are in `CFG` at the top.
+- `view.js`: everything you see and tap: arena, lists, windows, effects.
+- `art.js`: all pictures, generated. Don't edit it: change `tools/bake-art.js` or `tools/art/draw.js` and run `node tools/bake-art.js`. `tools/art/preview.html` shows the pictures.
 - `tools/simulate.js`: balance simulator that plays the real game rules in seconds (needs Node). `node tools/simulate.js pace` shows how long stage 200 takes; `node tools/simulate.js trials` shows how hard each trial is and which strategy wins first; `node tools/simulate.js check` tests the trial rules.
 - `NOTES.md`: design history, playtest feedback and open questions. It mentions earlier prototypes that are not in this repo.
 

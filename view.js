@@ -377,7 +377,7 @@ Object.assign(Play.prototype, {
   fxHurt(e, dmg, share) {
     const a = Math.atan2(HC.y - e.y, HC.x - e.x), now = performance.now(), k = 3 + 9 * Math.min(1, share / CFG.feel.hurtFull);
     this.kick.x = Math.cos(a) * k; this.kick.y = Math.sin(a) * k;
-    this.heroFlash = 0.09;
+    if (now - (this.redAt || 0) > 360) { this.redAt = now; this.heroFlash = 0.09; }   // under three flashes a second
     this.hurtGlow = Math.max(this.hurtGlow, Math.min(1, 0.15 + share * 3));
     this.barKick = Math.max(this.barKick || 0, Math.min(1, 0.2 + share * 4));
     if (now - (this.cutAt || 0) > 90) {
@@ -725,7 +725,7 @@ Object.assign(Play.prototype, {
         if (f) s.ring.setFrame(`ring${e.boss ? 'l' : e.type === 'brute' ? 'm' : 's'}_${f}`).setPosition(Math.round(x), Math.round(y)).setScale(e.boss ? 2.4 : 2).setTint(e.immune ? 0xffe6a0 : 0xffffff);
       }
       if (e.slow > 0 && !s.web) s.web = this.pic(this.gFx, 0, 0, 'net_1x');
-      s.web?.setVisible(e.slow > 0).setPosition(Math.round(x), Math.round(y)).setAlpha(0.85);
+      s.web?.setVisible(e.slow > 0).setPosition(Math.round(x), Math.round(y)).setAlpha(0.6);
     }
     // the hero
     this.loose -= rdt; this.kick.x *= fall; this.kick.y *= fall;
@@ -750,7 +750,7 @@ Object.assign(Play.prototype, {
     if (w.run) { const r = w.run; r.t += rdt * SPEED; const q = r.t < 0.16 ? r.t / 0.16 : Math.max(0, 1 - (r.t - 0.22) / 0.5), k = r.t >= 0.16 && r.t < 0.22 ? 1 : q, bx = r.t < 0.16 ? r.fx : hx, by = r.t < 0.16 ? r.fy : hy; w.x = bx + (r.x - bx) * k; w.y = by + (r.y - by) * k; wa = r.t < 0.2 ? facing(bx, by, r.x, r.y) : facing(r.x, r.y, hx, hy); wf = r.t > 0.14 && r.t < 0.24 ? 3 : STEP[Math.floor(t * 18) % 4]; if (r.t > 0.72) w.run = null; }
     else { w.x = hx; w.y = hy; }
     w.img.setFrame(`wolf_${turn('wolf', wa)}_${wf}`).setPosition(Math.round(w.x), Math.round(w.y));
-    this.gMen.list.sort((a, b) => a.y - b.y);
+    this.gMen.list.sort((a, b) => (a === this.hero) - (b === this.hero) || a.y - b.y);   // the hero stays visible in a crowd
   },
   drawCrowd(rdt) {
     this.party -= rdt; this.gasp -= rdt;
@@ -778,6 +778,7 @@ Object.assign(Play.prototype, {
     const kick = Math.round(Math.sin(this.clock * 70) * this.barKick * 5 * S.opt.shake), low = m.hearts ? S.hearts === 1 : S.hp / maxHp < CFG.feel.lowHp;
     this.hpBar.set(m.hearts ? S.hearts / m.hearts : S.hp / maxHp, rdt);
     for (const q of [this.hpBar.back, this.hpBar.fill, this.hpBar.ghost]) q.y = (q === this.hpBar.back ? HP_Y : HP_Y + 2) + kick;
+    if ((this.hpT = (this.hpT || 0) - rdt) <= 0) { this.hpT = 0.1; this.hpTxt.setText(fmt(Math.max(0, Math.ceil(S.hp))) + ' / ' + fmt(Math.round(maxHp))); }
     this.hpTxt.setVisible(!m.hearts).y = HP_Y + 14 + kick;
     this.heartPics.forEach((h, i) => h.setVisible(!!m.hearts && i < S.hearts));
     // coloured edges
@@ -831,7 +832,6 @@ Object.assign(Play.prototype, {
     if (S.dpsT >= 1) { S.dps = S.dps * 0.5 + (S.dpsAcc / S.dpsT) * 0.5; S.dpsAcc = 0; S.dpsT = 0; }
     if ((S.uiT -= rdt) <= 0) {
       S.uiT = 0.25; this.stale = true;
-      this.hpTxt.setText(fmt(Math.max(0, Math.ceil(S.hp))) + ' / ' + fmt(Math.round(this.stat('hp'))));
       const m = Math.floor(S.t / 60), s = String(Math.floor(S.t % 60)).padStart(2, '0');
       this.dbg.setVisible(!!S.stats).setText(`${m}:${s}  dps ${fmt(Math.round(S.dps))}  best ${S.best}  deaths ${S.deaths}  roars ${S.roars}  fps ${Math.round(this.game.loop.actualFps)}` + (SPEED !== 1 ? `  x${SPEED}` : ''));
     }

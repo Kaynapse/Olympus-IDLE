@@ -134,3 +134,10 @@ Shield tiers, 2026-12-22 (user's idea, replaces the +1% a stage above): wood 10%
 
 Shields, 2026-12-22, approved plan (replaces the colored tiers above): none before stage 101, then half of all enemies carry 100% of their own HP extra. One look; tiers are for development only, and stronger ones wait for after rebirth.
 Measured before building, 9 runs: stage 200 at about 137 minutes, 58 deaths. Stages 120-140 stay easy whatever the shield strength; stronger shields mostly slow 180-200.
+
+# New look (2026-12-25, branch new-look)
+Pixel art, seen from above, shaded marble. Design: `docs/superpowers/specs/2026-12-25-new-look-design.md`.
+- Bow range 430 -> 200, so range can become an upgrade later. Enemies come from three gates and march fast (x1.8) until they are near.
+- Simulated: stage 200 in about 126 minutes with about 50 deaths, before about 140.
+- The shorter range made Broken String, Giants Only and Glass Gladiator too hard, so their enemies got less HP (and less damage in Broken String).
+- Still open: Silent Crowd is easy, sound, real phone speed.
