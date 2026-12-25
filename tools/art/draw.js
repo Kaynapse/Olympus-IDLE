@@ -42,13 +42,17 @@ function fig(p, layers, cx, cy, ang = 0, s = 1, o = {}) {
     for (const l of layers) { const v = l.f(a, b); if (v > z) { z = v; L = l; } }
     if (L) hit[j * n + i] = { z, L, a, b };
   }
+  // a soft oval on the ground under a fighter, always lying the same way: half width, half height
+  if (o.oval) for (let [rx, ry] = o.oval, y = -ry; y <= ry; y++) for (let x = -rx; x <= rx; x++) {
+    const q = Math.hypot(x / rx, y / ry); if (q <= 1) p.set(cx + x, cy + Math.round(ry * 0.5) + y, '#1a1008', q > 0.82 ? 56 : 104);
+  }
   const len = o.shadow ?? 6;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (hit[j * n + i]) for (let t = 1; t <= len; t++) {
     const x = cx - R + i + Math.round(t * 0.8), y = cy - R + j + t, k = p.at(x, y); if (k >= 0 && !p.d[k + 3]) p.set(x, y, '#2a1a10', 52);
   }
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const h = hit[j * n + i], X = cx - R + i, Y = cy - R + j;
-    if (!h) { if (o.line !== false && ((i && hit[j * n + i - 1]) || (i < n - 1 && hit[j * n + i + 1]) || (j && hit[(j - 1) * n + i]) || (j < n - 1 && hit[(j + 1) * n + i]))) p.set(X, Y, OUT); continue; }
+    if (!h) { if (o.line !== false && ((i && hit[j * n + i - 1]) || (i < n - 1 && hit[j * n + i + 1]) || (j && hit[(j - 1) * n + i]) || (j < n - 1 && hit[(j + 1) * n + i]))) p.set(X, Y, o.out || OUT); continue; }
     const g = (dx, dy) => { const [a, b] = loc(i - R + dx, j - R + dy), v = h.L.f(a, b); return v < 0 ? h.z - 1.6 : v; };
     const nx = g(-0.6, 0) - g(0.6, 0), ny = g(0, -0.6) - g(0, 0.6), l = Math.hypot(nx, ny, 1.2);
     let v = (-0.55 * nx - 0.62 * ny + 0.62 * 1.2) / l;
