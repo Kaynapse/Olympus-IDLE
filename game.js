@@ -5,10 +5,10 @@ const CFG = {
   W: 540, H: 1170,                // view.js sets H to fit the screen
 
   // ===== THE ARENA =====
-  // An oval seen from above, in arena px: r wide, ry high, both from the middle. Enemies walk in through the gates (degrees, -90 = top); bosses always use the first.
+  // An oval seen from above, in arena px: r wide, ry high, both from the middle; n above 2 makes its corners squarer. tools/bake-art.js draws the same shape. Enemies walk in through the gates (degrees, -90 = top); bosses always use the first.
   // spread = how close two enemies may stand, in shares of their size; push = how firmly they step apart
   enemySpeed: 1,   // walking speed of every enemy and boss, everywhere (not their charges). 1.2 = 20% faster
-  arena: { x: 270, y: 270, r: 272, ry: 222, h: 494, gates: [-90, -141, -39], spread: 1.05, push: 7 },
+  arena: { x: 270, y: 262, r: 272, ry: 230, n: 2.5, h: 494, gates: [-90, -141, -39], spread: 1.05, push: 7 },
 
   // ===== META: GLORY BUILDS ROME =====
   rome: {
@@ -374,10 +374,11 @@ class Play extends Phaser.Scene {
   // a place just outside a gate, a little to the left or right of its middle
   gateSpot(r, n = Math.floor(Math.random() * CFG.arena.gates.length)) {
     const A = CFG.arena, a = A.gates[n] * Math.PI / 180, side = n || r < 40 ? rnd(-14, 14) : 0;
-    const nx = Math.cos(a) / A.r, ny = Math.sin(a) / A.ry, l = Math.hypot(nx, ny), ux = nx / l, uy = ny / l;   // straight out of the wall
-    return { x: A.x + Math.cos(a) * A.r + ux * r - uy * side, y: A.y + Math.sin(a) * A.ry + uy * r + ux * side };
+    const pow = (v, n) => Math.sign(v) * Math.abs(v) ** n, c = pow(Math.cos(a), 2 / A.n), s = pow(Math.sin(a), 2 / A.n);
+    const nx = pow(c, A.n - 1) / A.r, ny = pow(s, A.n - 1) / A.ry, l = Math.hypot(nx, ny), ux = nx / l, uy = ny / l;   // straight out of the wall
+    return { x: A.x + c * A.r + ux * r - uy * side, y: A.y + s * A.ry + uy * r + ux * side };
   }
-  inside(e, more = 0) { const A = CFG.arena; return Math.hypot((e.x - A.x) / (A.r + more), (e.y - A.y) / (A.ry + more)) <= 1; }
+  inside(e, more = 0) { const A = CFG.arena; return Math.abs((e.x - A.x) / (A.r + more)) ** A.n + Math.abs((e.y - A.y) / (A.ry + more)) ** A.n <= 1; }
 
   shieldUp(e, hits) { e.shield = e.shieldMax = hits; }
 

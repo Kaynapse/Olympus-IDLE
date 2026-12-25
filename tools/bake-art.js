@@ -173,13 +173,15 @@ for (let y = 0; y < 340; y++) for (let i = 0; i < 14; i++) {
 add('p_shaft', shaft);
 
 // ---------- the arena, with 8 px to spare on every side for the shake ----------
-const PAD = 8, CX = 135 + PAD, CY = 135 + PAD, R = 136, RY = 111;
-// a spot on the oval wall and the way straight out of it
-const wall = (a) => { const nx = Math.cos(a) / R, ny = Math.sin(a) / RY, l = Math.hypot(nx, ny); return { x: Math.cos(a) * R, y: Math.sin(a) * RY, nx: nx / l, ny: ny / l }; };
+const PAD = 8, CX = 135 + PAD, CY = 131 + PAD, R = 136, RY = 115, N = 2.5;   // half of CFG.arena in game.js
+// how far out a spot is (1 = on the wall) and the slope there; N above 2 makes the oval's corners squarer
+const pow = (v, n) => Math.sign(v) * Math.abs(v) ** n, out1 = (dx, dy) => (Math.abs(dx / R) ** N + Math.abs(dy / RY) ** N) ** (1 / N);
+// a spot on the wall and the way straight out of it
+const wall = (a) => { const c = pow(Math.cos(a), 2 / N), s = pow(Math.sin(a), 2 / N), nx = pow(c, N - 1) / R, ny = pow(s, N - 1) / RY, l = Math.hypot(nx, ny); return { x: c * R, y: s * RY, nx: nx / l, ny: ny / l }; };
 const GATES = [-90, -141, -39].map((d) => wall(d * PI / 180)), gateAt = (dx, dy) => (g) => (dx - g.x) * g.nx + (dy - g.y) * g.ny > -6 && Math.abs((dy - g.y) * g.nx - (dx - g.x) * g.ny);
 const bg = new Px(270 + PAD * 2, 247 + PAD * 2), torch = [];
 for (let y = 0; y < bg.h; y++) for (let x = 0; x < bg.w; x++) {
-  const dx = x - CX, dy = y - CY, f = Math.hypot(dx / R, dy / RY), far = f ? (f - 1) * f / Math.hypot(dx / R / R, dy / RY / RY) : -RY, d = far > -16 ? R + far : f * R, a = Math.atan2(dy / RY, dx / R) + PI, lit = -(dx + dy) / (d + 1);
+  const dx = x - CX, dy = y - CY, f = out1(dx, dy), far = f ? (f - 1) * f ** (N - 1) / Math.hypot(pow(dx / R, N - 1) / R, pow(dy / RY, N - 1) / RY) : -RY, d = far > -16 ? R + far : f * R, a = Math.atan2(dy / RY, dx / R) + PI, lit = -(dx + dy) / (d + 1);
   const g = GATES.find((q) => { const o = gateAt(dx, dy)(q); return far > -1 && o !== false && o < 19; }), off = g ? (dy - g.y) * g.nx - (dx - g.x) * g.ny : 0, along = g ? (dx - g.x) * g.nx + (dy - g.y) * g.ny : 0;
   if (g !== undefined) {
     const e = Math.abs(off); bg.set(x, y, e > 18 || along < 0.6 ? OUT : e > 15 ? RAMP.gold[e > 17 ? 1 : 2] : along > 3 && along < 5 ? RAMP.steel[1] : RAMP.wood[Math.abs(Math.floor(off + 60) % 8) === 0 ? 0 : noise(off / 1.5 + 30, along / 8) > 0.55 ? 2 : 1]);
@@ -201,10 +203,13 @@ add('arena', bg);
 const fans = [];
 for (let row = 0; row < 7; row++) {
   const out = 9 + row * 9;
-  for (let a = row * 0.03; a < PI * 2 + row * 0.03;) {   // step 9 px along the row, whatever its curve
-    const step = 9 / Math.hypot((R + out) * Math.sin(a), (RY + out) * Math.cos(a)), q = wall(a + (rnd() - 0.5) * 0.3 * step), dx = q.x + q.nx * out, dy = q.y + q.ny * out, x = Math.round(CX + dx) - PAD, y = Math.round(CY + dy) - PAD;
-    a += step;
-    if (x < -4 || x > 274 || y < -3 || y > 251 || GATES.some((g) => { const o = gateAt(dx, dy)(g); return o !== false && o < 23; }) || rnd() < 0.05) continue;
+  for (let a = row * 0.03, was = null, gone = 0; a < PI * 2 + row * 0.03; a += 0.002) {   // a seat every 9 px along the row, whatever its curve; closer together around the top gate
+    const q = wall(a), dx = q.x + q.nx * out, dy = q.y + q.ny * out, top = dy < 0 && Math.abs(dx) < 80, x = Math.round(CX + dx) - PAD, y = Math.round(CY + dy) - PAD;
+    if (was) gone += Math.hypot(dx - was[0], dy - was[1]);
+    was = [dx, dy];
+    if (gone < (top ? 7 : 9) + (rnd() - 0.5) * 0.05) continue;
+    gone = 0;
+    if (x < -4 || x > 274 || y < -3 || y > 251 || GATES.some((g) => { const o = gateAt(dx, dy)(g); return o !== false && o < 23; }) || (!top && rnd() < 0.05)) continue;
     fans.push([x, y, Math.floor(rnd() * LOOKS), Math.round(((Math.atan2(q.ny, q.nx) - PI / 2) / (PI * 2) + 1) * FAN_TURNS) % FAN_TURNS]);   // seats face the sand
   }
 }
