@@ -6,9 +6,9 @@ const CFG = {
 
   // ===== THE ARENA =====
   // A circle seen from above, in arena px. Enemies walk in through the gates (degrees, -90 = top); bosses always use the first.
-  // march = everyone hurries this many times faster until they are `marchTo` px from the hero, so nobody waits for a long walk
   // spread = how close two enemies may stand, in shares of their size; push = how firmly they step apart
-  arena: { x: 270, y: 320, r: 272, h: 594, gates: [-90, -141, -39], march: 1.8, marchTo: 290, spread: 1.05, push: 7 },
+  enemySpeed: 1,   // walking speed of every enemy and boss, everywhere (not their charges). 1.2 = 20% faster
+  arena: { x: 270, y: 320, r: 272, h: 594, gates: [-90, -141, -39], spread: 1.05, push: 7 },
 
   // ===== META: GLORY BUILDS ROME =====
   rome: {
@@ -188,7 +188,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const fmt = (n) => {
   if (n < 1000) return (n < 100 && n % 1) ? n.toFixed(1) : String(Math.round(n));
-  const u = ['K', 'M', 'B', 'T'];
+  const u = ['k', 'M', 'B', 'T'];
   let i = -1;
   while (n >= 1000 && i < u.length - 1) { n /= 1000; i++; }
   return n.toFixed(n < 10 ? 2 : n < 100 ? 1 : 0) + u[i];
@@ -439,7 +439,7 @@ class Play extends Phaser.Scene {
         const q = Math.hypot(e.x - A.x, e.y - A.y), far = A.r + e.r;   // never pushed further than the wall
         if (q > far) { e.x = A.x + (e.x - A.x) * far / q; e.y = A.y + (e.y - A.y) * far / q; }
       } else if (d > reach + (e.near && !e.dash ? 12 : 0)) {
-        const v = Math.min(d - reach + 1, (e.dash ? B.dashSpeed : e.speed * rage * (d > A.marchTo ? A.march : 1)) * (e.slow > 0 ? CFG.warriors.k.net.slow : 1) * dt);
+        const v = Math.min(d - reach + 1, (e.dash ? B.dashSpeed : e.speed * CFG.enemySpeed * rage) * (e.slow > 0 ? CFG.warriors.k.net.slow : 1) * dt);
         e.x += ux * v;
         e.y += uy * v;
         e.go = true;
