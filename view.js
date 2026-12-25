@@ -833,7 +833,7 @@ Object.assign(Play.prototype, {
     const safe = this.rule().hearts && S.t < S.safeT;
     this.hero.setFrame(`hero_${turn('hero', this.aim)}_${this.loose > 0 ? 1 : 0}`).setPosition(Math.round(HC.x + this.kick.x), Math.round(HC.y + this.kick.y)).setAlpha(safe && Math.sin(t * 14) > 0 ? 0.5 : 1);
     const hm = this.heroFlash > 0 ? (soft ? 'p' : 'r') : S.roar > 0 ? 'g' : '';
-    if (hm !== this.heroMode) { this.heroMode = hm; this.hero.setTintMode(hm === 'r' ? Phaser.TintModes.FILL : Phaser.TintModes.MULTIPLY).setTint({ r: 0xff7a60, p: 0xffb0a0, g: 0xffecb0, '': 0xffffff }[hm]); }
+    if (hm !== this.heroMode) { this.heroMode = hm; this.hero.setTint({ r: 0xff9c88, p: 0xffb0a0, g: 0xffecb0, '': 0xffffff }[hm]); }
     // warriors
     for (const [k, o] of Object.entries(this.allies)) {
       const on = !S.trial && S.team[k] > 0; o.img.setVisible(on); o.lv.setVisible(on); o.shade.setVisible(on);
@@ -934,8 +934,8 @@ Object.assign(Play.prototype, {
     this.heartPics.forEach((h, i) => h.setVisible(!!m.hearts && i < S.hearts));
     // coloured edges
     this.hurtGlow = Math.max(0, this.hurtGlow - rdt * 2.6);
-    const pulse = low && !this.paused ? 0.22 + 0.14 * Math.sin(this.clock * 5) : 0, red = Math.max(this.hurtGlow * (S.opt.flash ? 0.8 : 0.4), pulse);
-    if (red > 0.02) this.edge.setTint(0xb02a1c).setAlpha(red); else this.edge.setTint(0xffc850).setAlpha(roar ? 0.2 + 0.06 * Math.sin(this.clock * 6) : 0);
+    const pulse = low && !this.paused ? 0.22 + 0.14 * Math.sin(this.clock * 5) : 0, red = roar ? pulse : Math.max(this.hurtGlow * (S.opt.flash ? 0.8 : 0.4), pulse);   // a roar stays gold, unless you are about to die
+    if (red > 0.02) this.edge.setTint(0xb02a1c).setAlpha(red); else this.edge.setTint(0xffc850).setAlpha(roar ? 0.28 + 0.06 * Math.sin(this.clock * 6) : 0);
     // boss
     const b = S.boss;
     if (b && this.bossWas !== b) { this.bossBar.g = 1; this.bossBar.v = 1; }
