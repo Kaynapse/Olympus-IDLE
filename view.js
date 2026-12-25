@@ -519,18 +519,25 @@ Object.assign(Play.prototype, {
     this.tweens.add({ targets: c, y: 0, duration: 200, ease: 'Back.easeOut' });
     this.tweens.add({ targets: c, alpha: 0, delay: 2250, duration: 250 });
   },
-  // each tip shows once per save, one at a time
+  // Each tip shows once per save: 4 s in a strip at the bottom of the panel, one at a time. Never on boss stages or under the defeat note: it waits. A tap closes it.
   tip(k, s) {
-    if (JUMP || this.S.tips[k]) return;
+    if (JUMP || SWARM || this.S.tips[k]) return;
     this.S.tips[k] = 1;
-    this.tipQ.push(s);
-    if (this.tipQ.length === 1) this.nextTip();
+    this.tipQ.push({ s });
   },
-  nextTip() {
-    const t = this.txt(null, W / 2, 0, this.tipQ[0], 30, CREAM, 0.5), w = Math.ceil(t.width / 4) * 4 + 36, h = Math.ceil(t.height / 4) * 4 + 24;
-    const b = this.plate(this.over, (W - w) / 2, 66, w, h, 'dark');
-    this.over.add(t); t.y = 66 + h / 2 - 2;
-    this.time.delayedCall(5000, () => { t.destroy(); b.destroy(); this.tipQ.shift(); if (this.tipQ.length) this.nextTip(); });
+  note(s) { this.tipQ.unshift({ s, always: true }); },   // for testing: shows at once, on any stage
+  tipTick(dt) {
+    const q = this.tipQ[0], b = this.tipBar ||= this.button(this.add.container(0, 0).setDepth(12), LIST_X, 0, LIST_W, 56, 'dark', '', 20, () => { this.tipLeft = 0; });
+    if (!this.tipNow) b.show(false);
+    if (!q) return;
+    const wait = !q.always && (this.isBossStage() || this.lost.alpha > 0);
+    if (this.tipNow !== q) {
+      if (wait || this.paused) return;
+      this.tipNow = q; this.tipLeft = 4;
+      b.y = CFG.H - 62; b.img.y = b.y; b.set('dark', q.s); b.show(true);
+      if (!this.btns.includes(b)) this.btns.push(b);
+    } else if (wait) { this.tipNow = null; b.show(false); }   // comes back later
+    else if (!this.paused && (this.tipLeft -= dt) <= 0) { this.tipQ.shift(); this.tipNow = null; b.show(false); }
   },
 
   // ---------- keeping the words up to date ----------
@@ -967,6 +974,7 @@ Object.assign(Play.prototype, {
     this.drawCrowd(rdt);
     this.drawBars(rdt);
     this.drawNumbers(rdt * SPEED);
+    this.tipTick(rdt);
     this.drawFx(rdt);
 
     S.dpsT += dt;
