@@ -104,3 +104,33 @@ Compared with AD (antimatterdimensions.wiki.gg; player times come from guides, n
 User decisions, 2026-12-22: no rebirth work until the remaining issues, UI, art and sound are done. Add new elements slowly, never many at once.
 Rebirth ideas for later, user: upgrades that each remove a fixed number of enemies per stage; faster enemies, so they reach the hero sooner. These only speed up stages; making the hero stronger is separate. The 29-minute minimum above only holds for today's rules, not for what rebirth may add.
 Note for then: most of that minimum is the gap between enemies appearing, so fewer enemies cuts it directly, while faster walking needs a shorter gap too.
+
+Pacing goal, user, 2026-12-22: easy start; slows until the next upgrade, then speeds up; the auto-buy zone, where each automation takes weight off your shoulders; once all are won, slightly faster and easier; slows again until a couple of bigger boosts; then slower, moderate pacing to 200. The player must know that 200 is the first goal.
+Measured minutes per 10 stages (simulator, 10 runs, trials included): 0-10 2; 10-50 6-10; 50-90 4.5-6.4; 90-100 1.9; 100-110 6.4 (Shield Wall); 110-150 1.5-2.2; 150-170 5; 170-190 9.5; 190-200 14. Main misses: 110-150 is far too fast with almost no deaths, 10-20 has the most deaths of the first half (11), the end is a steep climb.
+
+User correction, 2026-12-22: the first run SHOULD be challenging; rebirth is what eases it. Faster auto-buy is for after rebirth, not a reward in this run. Ideas given for later stay in the notes until then. So: auto-buy at a fixed 10 s, no speed rewards from bosses, no softening of stages 10-20 or of the climb to 200. The "bigger boosts" of this run can be the buildings that exist: Temple of Mars (about 50), Colosseum (about 95), Triumphal Arch (about 115).
+
+Built, 2026-12-22: auto-buy at one purchase per 10 s with OFF / LOW / NORMAL / HIGH on each hero card (CFG.trials.autoEvery, autoPrice); the Hydra at stage 50 (CFG.hydra, types.head); shielded enemies from stage 110, 30-45% of enemies, 40 hits (CFG.armor). No road bar and no intro (user: no hand-holding); instead Mount Olympus stands on the horizon and grows nearer and brighter up to stage 200.
+Simulator, 12 runs: Hydra 7 tries, 4.5 min; stages 110-150 now 3.4-8.4 min per 10 (were about 2) with 3-7 deaths; stage 200 at about 142 min active (was 110). The last ten stages are the steepest, about 20 min. Trials unchanged. Needs a playtest.
+
+Time away, rebuilt 2026-12-22: the hero's push replays the fight with the real rules on a drawing-free copy (pushAway, NO_DRAW), at 0.1 s ticks. 0.2 s ticks lose shots and give wrong results. 2 hours away = 5 minutes of fighting, the most per absence; short absences add up (S.owed). Matches live play in the simulator. The old estimate ignored dying, paid a full stage for 20 seconds away and about 1/30 of the gold.
+Rome now works up to 8 hours at 25% (was 2, an early default). That made stages after 110 too quick, so shields went from 40 to 60 hits, +1 per stage after 110. More hours, faster production and longer hero fights are ideas for rebirth.
+tools/simulate.js now plays four 10-minute sessions a day with 3, 3, 4 and 12 hours between. 12 runs: stage 200 at about 138 minutes of play (3.5 days), 62 deaths. Older numbers used 2 hours between sessions and the old estimate.
+
+User feedback 2026-12-22, after the offline rebuild: shields were too strong, charges should send the boss back to where he dashed from, and bosses should not arrive while the previous stage's enemies are alive.
+- Shields: 22 hits (+0.25 a stage) on 15-25% of enemies. About 1.2 s to break; under a quarter of hits land on shields (was about 80%, which made damage upgrades pointless). Don't use shields to slow the pace.
+- The challenge moved to enemy HP: +4% a stage between 105 and 135 (CFG.stage.late). Growth at every later stage made only the last 30 stages brutal.
+- Boss charge returns to its start point (CFG.boss.back). Giants in their trial still bounce off.
+- The boss and his banner wait for an empty arena.
+12 runs: stage 200 at about 140 minutes, 56 deaths. This replaces the 60-hit shields above.
+
+Shields rebuilt 2026-12-22 on the user's idea (hit-counting shields were not fun, and the 105-135 bump was arbitrary):
+- A quarter of all enemies, from stage 1, carry extra HP: 10% of their own, +1% a stage (CFG.armor). Damage goes through it, the rest carries over. No knockback while it holds; breaking it throws them back. Not on bosses or in trials. Shield Wall keeps its hit-counting shields.
+- CFG.stage.late is gone. Enemy HP grows 14% a stage instead of 13.5%, at every stage.
+- 12 runs: stage 200 at about 137 minutes, 60 deaths. Stages 110-140 are a light stretch (about 2 minutes per 10, no deaths) after the Colosseum and Arch.
+- OPEN: with 8 hours of Rome, Silent Crowd, Stampede and Shield Wall are now won by nearly any strategy at the stage they open. They need retuning.
+
+Shield tiers, 2026-12-22 (user's idea, replaces the +1% a stage above): wood 10%, bronze 20%, iron 40%, silver 70%, gold 120% of the enemy's HP, a new tier every 40 stages (CFG.armor.tiers). 9 runs: stage 200 at about 130 minutes, 57 deaths. Double-size steps (50/100/200%) made the last 10 stages 25 minutes.
+
+Shields, 2026-12-22, approved plan (replaces the colored tiers above): none before stage 101, then half of all enemies carry 100% of their own HP extra. One look; tiers are for development only, and stronger ones wait for after rebirth.
+Measured before building, 9 runs: stage 200 at about 137 minutes, 58 deaths. Stages 120-140 stay easy whatever the shield strength; stronger shields mostly slow 180-200.

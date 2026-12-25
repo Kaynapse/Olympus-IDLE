@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Olympus Idle: big arena look</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jersey+10&display=swap" rel="stylesheet">
+<style>
+  body { margin: 0; padding: 20px 0 40px; background: #17120f; color: #e9dfc8; font-family: system-ui, Arial, sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 4px; text-align: center; }
+  .sub { text-align: center; color: #a8987c; font-size: 14px; margin: 0 12px 22px; }
+  .row { display: flex; flex-wrap: wrap; gap: 36px; justify-content: center; }
+  h2 { font-size: 16px; margin: 0 0 10px; }
+  canvas { image-rendering: pixelated; display: block; }
+  .phone { position: relative; width: 360px; height: 780px; font-family: 'Jersey 10', monospace; line-height: 1; overflow: hidden; }
+  .phone > canvas { width: 360px; height: 780px; }
+  .list { position: absolute; left: 27px; width: 306px; bottom: 0; overflow-y: auto; scrollbar-width: none; }
+  .list::-webkit-scrollbar { display: none; }
+  .list canvas { width: 306px; }
+  .thumb { position: absolute; right: 28px; width: 3px; background: #d9a63e; }
+  .t { position: absolute; white-space: nowrap; }
+  .t.r { transform: translateX(-100%); } .t.c { transform: translateX(-50%); }
+  .o { text-shadow: 1.5px 0 #2b1d1a, -1.5px 0 #2b1d1a, 0 1.5px #2b1d1a, 0 -1.5px #2b1d1a, 1.5px 1.5px #2b1d1a, -1.5px 1.5px #2b1d1a, 1.5px -1.5px #2b1d1a, -1.5px -1.5px #2b1d1a; }
+  .pop { animation: up .8s steps(8) forwards; }
+  @keyframes up { to { margin-top: -22px; opacity: 0; } }
+  #big { width: 360px; margin: 0; }
+</style>
+</head>
+<body>
+<h1>Olympus Idle: info bar on top, shorter range</h1>
+<p class="sub">A moving mockup. The lists scroll. Numbers are examples, and the game has not changed.</p>
+<div class="row">
+  <div><h2>Hero</h2><div class="phone" id="ph0"><canvas width="240" height="520"></canvas></div></div>
+  <div><h2>Rome</h2><div class="phone" id="ph1"><canvas width="240" height="520"></canvas></div></div>
+  <div><h2>Fighters and weapons from above</h2><canvas id="big" width="90" height="128"></canvas></div>
+</div>
+<script src="pixelkit.js"></script>
+<script>
+SHADE = 0.83;
+const U = 1.5, AW = 240, TOP = 38, AH = 264, CX = 120, CY = 180, R = 121, HERO_AT = [120, 272], RANGE = 300 * 240 / 540;   // 300 px in the game, 430 today
+const mkPx = (w, h, cv) => { const p = Object.create(Px.prototype); p.cv = cv || Object.assign(document.createElement('canvas'), { width: w, height: h }); p.c = p.cv.getContext('2d'); p.w = w; p.h = h; p.im = p.c.createImageData(w, h); p.clip = [0, 0, w, h]; return p; };
+
+// ---------- fighters: weapons drawn as you would really see them from above ----------
+// an upright shield or bow shows only its edge, so shields are thin curves and the bow is a line along the aim
+const arc = (cx, cy, rad, from, to, n, r, z, h, m) => Array.from({ length: n }, (_, i) => { const a = (from + (to - from) * i / n) * Math.PI / 180, b = (from + (to - from) * (i + 1) / n) * Math.PI / 180; return C(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad, cx + Math.cos(b) * rad, cy + Math.sin(b) * rad, r, z, h, typeof m === 'function' ? m(i, n) : m); });
+const ends = (rim, mid) => (i, n) => (i === 0 || i === n - 1 ? rim : mid);
+const feet = (t, m = 'wood') => { const s = Math.sin(t) * 5; return [C(-2.7, 1.5 - s, -2.7, -1.5 - s, 1.7, 0, 1.6, m), C(2.7, 1.5 + s, 2.7, -1.5 + s, 1.7, 0, 1.6, m)]; };
+const shield = (cx, cy, rad, face, boss) => [...arc(cx, cy + rad, rad, -152, -28, 6, 1.35, 4.5, 1.6, ends('bronze', face)), E(cx, cy - 0.9, 1.7, 1.3, 6, 1.4, boss)];
+const V = {
+  // half-turned stance: bow arm out at the target, string hand at the chin, elbow out behind. The bow is tilted a little, as archers do, so a slim curve shows
+  hero: [E(1.5, 5.6, 5.6, 4, 0.4, 2, 'blue'), C(-4.4, -1.6, 5, 2.4, 3.5, 2, 4, 'blue'), E(-5.2, -2, 2.6, 2.7, 5, 2.2, 'linen'), E(6, 2.8, 2.6, 2.7, 5, 2.2, 'linen'),
+    C(-5, -3.6, -3.2, -11.6, 1.5, 4, 1.8, 'skin'), C(7, 3.6, 9.2, 7.6, 1.5, 4, 1.8, 'skin'), C(9.2, 7.6, 2.6, -4.6, 1.35, 5, 1.5, 'skin'), C(2.6, -4.6, -1.8, -4.4, 1.3, 5, 1.5, 'skin'),
+    C(-6.6, -8.8, -5.2, -12, 0.8, 7, 1, 'wood'), C(-5.2, -12, -2.8, -13.4, 1.05, 7, 1.2, 'wood'), C(-2.8, -13.4, -0.4, -12, 1.05, 7, 1.2, 'wood'), C(-0.4, -12, 1, -8.8, 0.8, 7, 1, 'wood'),
+    C(-2.4, -4.4, -2.9, -17, 0.5, 9, 0.6, 'linen'), C(-2.9, -17, -3, -19, 0.85, 9, 0.7, 'steel'),
+    C(-1, 7, 5, 6.2, 1.7, 3.4, 2, 'wood'), E(5.8, 6.2, 1.2, 1.2, 6, 1, 'linen'), E(0.6, 0.6, 4.3, 4.6, 8, 5, 'bronze'), C(0.4, -2.4, 0.9, 5.4, 0.9, 13, 1.4, 'blue')],
+  foe: [E(0, 0.6, 7.6, 4.2, 2, 4, 'red'), E(6.6, 0.4, 2.4, 2.7, 4, 2.4, 'red'), C(-6, -1, -5, -5, 1.5, 3, 1.5, 'skin'), C(6.8, 1, 7.6, -3.6, 1.5, 4, 1.6, 'skin'),
+    C(7.6, 8, 7.6, -13.5, 0.7, 6, 0.8, 'wood'), C(7.6, -13.5, 7.6, -16.6, 1, 6, 1, 'steel'), ...shield(-4, -6.6, 6.2, 'red', 'gold'), E(0, 0.8, 4.3, 4.6, 7, 5, 'steel'), C(0, -2.4, 0, 5.6, 0.95, 12, 1.4, 'red')],
+  run: [E(0, 0.4, 7, 3.9, 2, 4, 'skin'), C(-5, 2.6, 5, 2.6, 1.3, 5.4, 0.8, 'red'), C(-6, 0, -4.6, -5, 1.5, 3, 1.6, 'skin'), C(6, 0, 4.6, -6, 1.5, 3, 1.6, 'skin'), C(3.6, -6.8, 5.6, -6.8, 0.7, 5, 0.7, 'bronze'), C(4.6, -7.4, 4.6, -11.6, 0.75, 5, 0.9, 'steel'),
+    E(0, -0.2, 3.8, 4, 7, 5, 'hair'), C(-3, 1, 3, 1, 0.75, 11, 0.7, 'red')],
+  boss: [E(0, 6, 7.6, 6, 0.4, 2, 'red'), E(0, 0, 9.4, 5, 2, 4.4, 'bronze'), E(-7.8, 0.2, 3.2, 3.5, 5, 2.8, 'gold'), E(7.8, 0.2, 3.2, 3.5, 5, 2.8, 'gold'), C(-7.4, -2, -6, -6, 1.8, 3, 1.8, 'skin'), C(8, -2, 8, -7.4, 1.8, 4, 1.8, 'skin'),
+    C(5.8, -8.2, 10.2, -8.2, 0.85, 6, 0.9, 'gold'), C(8, -8.8, 8, -18, 1, 6, 1.4, 'steel'), ...shield(-4.6, -8.2, 7.6, 'red', 'gold'), E(0, 0.4, 5, 5.4, 8, 5.6, 'gold'), C(0, -3.4, 0, 7.2, 1.2, 13.6, 1.6, 'red')],
+  net: [E(0, 0.4, 7.4, 4.1, 2, 4, 'blue'), E(-6.6, 0.2, 2.6, 2.8, 4.4, 2.4, 'bronze'), C(6.4, 0, 7.6, -5, 1.5, 4, 1.6, 'skin'), C(-6.6, -1, -5.6, -5.6, 1.5, 3, 1.6, 'skin'), C(7.8, 7, 7.8, -10, 0.7, 6, 0.8, 'wood'),
+    C(5.9, -10.4, 9.7, -10.4, 0.6, 6, 0.8, 'steel'), C(5.9, -10.4, 5.9, -13.6, 0.55, 6, 0.8, 'steel'), C(7.8, -10.4, 7.8, -14.6, 0.55, 6, 0.8, 'steel'), C(9.7, -10.4, 9.7, -13.6, 0.55, 6, 0.8, 'steel'),
+    C(-5.6, -6.6, -7.8, -1.6, 1.7, 1, 2.6, (a, b) => ((Math.round(a) + Math.round(b)) & 1 ? 'wood' : 'linen')), E(0, 0, 3.9, 4.1, 7, 5, 'hair'), C(-3.2, 0.8, 3.2, 0.8, 0.8, 11, 0.8, 'blue')],
+  guard: [E(0, 0.8, 7.6, 4.3, 2, 4, 'blue'), E(6.8, 0.6, 2.4, 2.7, 4, 2.4, 'steel'), E(-6.8, 0.6, 2.4, 2.7, 4, 2.4, 'steel'), C(-6, -1, -3, -5, 1.5, 3, 1.6, 'skin'), C(7, -0.6, 7.4, -5, 1.5, 3, 1.6, 'skin'), C(7.4, -5.4, 7.4, -11, 0.8, 5, 1, 'steel'),
+    ...arc(-1.6, 3.4, 11, -132, -48, 7, 1.5, 4.5, 1.8, (i, n) => (i === 0 || i === n - 1 ? 'gold' : i === 3 ? 'gold' : 'blue')), E(0, 0.8, 4.4, 4.6, 7, 5, 'steel'), C(-3.2, 0.8, 3.2, 0.8, 0.95, 12, 1.2, 'blue')],
+};
+const man = (k, t) => [...feet(t, k === 'boss' ? 'bronze' : 'wood'), ...V[k]];
+
+// ---------- still parts of the arena ----------
+const GATES = [-90, -141, -39].map((d) => d * Math.PI / 180);
+const bg = mkPx(AW, TOP + AH); bg.clip = [0, TOP, AW, TOP + AH];
+for (let y = TOP; y < TOP + AH; y++) for (let x = 0; x < AW; x++) {
+  const dx = x - CX, dy = y - CY, d = Math.hypot(dx, dy), th = Math.atan2(dy, dx), a = th + Math.PI, lit = -(dx + dy) / (d + 1);
+  const g = GATES.find((q) => d > R - 1 && Math.cos(th - q) > 0 && Math.abs(Math.sin(th - q) * d) < 17), off = g === undefined ? 0 : Math.sin(th - g) * d, along = g === undefined ? 0 : Math.cos(th - g) * d - R;
+  if (g !== undefined) {
+    const e = Math.abs(off); bg.set(x, y, e > 16 || along < 0.6 ? OUT : e > 13 ? RAMP.gold[e > 15 ? 1 : 2] : along > 3 && along < 5 ? RAMP.steel[1] : RAMP.wood[Math.abs(Math.floor(off + 60) % 8) === 0 ? 0 : noise(off / 1.5 + 30, along / 8) > 0.55 ? 2 : 1]);
+  } else if (d < R) {
+    const ring = Math.floor((d + 5) / 23), n = Math.max(1, ring * 7), w = (d + 5) - ring * 23, sec = a / (Math.PI * 2) * n + ring * 0.37, u = (sec - Math.floor(sec)) * (Math.PI * 2 * d / n), id = Math.floor(sec) % n;
+    let v = 0.66 + (hash(id + ring * 31, ring) - 0.5) * 0.1 + (noise(x / 11, y / 11) - 0.5) * 0.12 + (noise(x / 48 + 9, y / 48) - 0.5) * 0.12;
+    if (Math.abs(noise(x / 18 + id * 7, y / 18 + ring * 3) - 0.5) < 0.014) v -= 0.1;
+    if (w < 1 || (ring && u < 1)) v -= 0.2;
+    v -= 0.26 * clamp(1 - (R - d) / 12, 0, 1) * (lit > 0 ? 1 : 0.35);
+    bg.tone(x, y, v);
+    if (d > 109 && d < 114 && noise(x / 6, y / 6) < 0.72) bg.set(x, y, Math.floor(a * 40) & 1 ? '#6a86a4' : '#cbb78e');
+    if ((Math.abs(d - 108.5) < 0.6 || Math.abs(d - 114.5) < 0.6) && noise(x / 6, y / 6) < 0.72) bg.set(x, y, '#8a5a38');
+  } else if (d < R + 5) bg.tone(x, y, d < R + 1 || d > R + 4 ? 0 : 0.8 + lit * 0.1 - (Math.floor(a * 24) !== Math.floor((a + 0.008) * 24) ? 0.3 : 0));
+  else { const s = (d - R - 5) % 9; bg.set(x, y, s < 1 ? '#8a6a48' : s > 7.6 ? '#38241a' : noise(x / 3, y / 3) > 0.62 ? '#6a4c36' : '#5e4230'); }
+}
+
+// ---------- the crowd ----------
+const record = (fn) => { const o = []; fn({ set: (x, y, c) => o.push(x, y, rgb(c)), dark: () => {} }); return o; };
+const pick = (a) => a[Math.floor(rnd() * a.length)];
+const fans = [];
+for (let row = 0; row < 6; row++) {
+  const d = R + 9 + row * 9, n = Math.floor(Math.PI * 2 * d / 9);
+  for (let i = 0; i < n; i++) {
+    const a = (i + row * 0.5 + (rnd() - 0.5) * 0.3) / n * Math.PI * 2, x = Math.round(CX + Math.cos(a) * d), y = Math.round(CY + Math.sin(a) * d);
+    if (x < 5 || x > AW - 5 || y < TOP - 2 || y > TOP + AH + 2 || GATES.some((g) => Math.cos(a - g) > 0 && Math.abs(Math.sin(a - g) * d) < 21) || rnd() < 0.05) continue;
+    const tunic = pick(['red', 'blue', 'linen', 'gold', 'linen', 'red', 'blue', 'marble']), hair = pick(['hair', 'hair', 'wood', 'bronze', 'steel']), cloth = pick(['red', 'gold', 'linen', 'blue', null, null]), ang = Math.atan2(CX - x, -(CY - y));
+    const body = [E(0, 0.6, 4.2, 2.6, 0, 2, tunic), E(0, 0.2, 2.1, 2.3, 3, 2, hair)], up = [C(-3.4, 0, -3.8, -4.2, 1.1, 2, 1, 'skin'), C(3.4, 0, 3.8, -4.2, 1.1, 2, 1, 'skin')], clap = [C(-3.2, 0, -0.6, -3.6, 1, 2, 1, 'skin'), C(3.2, 0, 0.6, -3.6, 1, 2, 1, 'skin')];
+    const draw = (l) => record((q) => fig(q, l, 0, 0, ang, 1, { r: 8, shadow: 0 }));
+    fans.push({ x, y, a, in: [Math.round((CX - x) / d * 1.4), Math.round((CY - y) / d * 1.4)], ph: rnd() * 9, sp: 1.5 + rnd() * 2.5, mood: rnd(), pose: [draw(body), draw([...body, ...clap]), draw([...body, ...up, ...(cloth ? [E(4.2, -5.6, 2, 1.8, 5, 1, cloth)] : [])])] });
+  }
+}
+const stamp = (p, o, x, y) => { for (let i = 0; i < o.length; i += 3) p.set(x + o[i], y + o[i + 1], o[i + 2]); };
+const flags = [[72, 50, 'red'], [156, 50, 'blue'], [14, 282, 'gold'], [212, 282, 'red']];
+const petals = Array.from({ length: 16 }, () => ({ x: rnd() * AW, y: rnd() * AH, s: 6 + rnd() * 8, ph: rnd() * 6, c: pick(['#ac4430', '#d06c4a', '#ece2c4', '#d09c38']) }));
+
+// ---------- a small looping fight ----------
+const kinds = { foe: [0.92, 10, 4], run: [0.88, 19, 2], boss: [1.4, 5, 26] };
+const gate = () => { const g = pick(GATES); return [CX + Math.cos(g) * (R - 8), CY + Math.sin(g) * (R - 8)]; };
+const mob = (k, at = gate()) => ({ k, x: at[0], y: at[1], hp: kinds[k][2], ph: rnd() * 6 });
+const mobs = [mob('boss', [121, 112])];
+for (let i = 0; i < 15; i++) { const a = rnd() * Math.PI * 2, d = 20 + rnd() * 70; mobs.push(mob(i % 3 === 2 ? 'run' : 'foe', [CX + Math.cos(a) * d, 138 + Math.sin(a) * d * 0.75])); }
+const shots = []; let cd = 0, aim = 0;
+const face = (x, y, t) => Math.atan2(t[0] - x, -(t[1] - y));
+function pop(s, x, y, crit) { for (const id of ['ph0', 'ph1']) { const e = document.createElement('div'); e.className = 't c o pop'; e.textContent = s; e.style.cssText = `left:${x * U}px;top:${y * U}px;font-size:${crit ? 24 : 16}px;color:${crit ? '#f2d27a' : '#f4ecd4'}`; document.getElementById(id).append(e); setTimeout(() => e.remove(), 800); } }
+function step(dt, quiet) {
+  for (const m of mobs) {
+    const dx = HERO_AT[0] - m.x, dy = HERO_AT[1] - m.y, d = Math.hypot(dx, dy), v = kinds[m.k][1]; m.go = d > (m.k === 'boss' ? 70 : 30);
+    if (m.go) { m.x += dx / d * v * dt; m.y += dy / d * v * dt; }
+    if (m.k !== 'boss') for (const o of mobs) if (o !== m) { const ex = m.x - o.x, ey = m.y - o.y, g = Math.hypot(ex, ey) || 1; if (g < (o.k === 'boss' ? 30 : 21)) { m.x += ex / g * 16 * dt; m.y += ey / g * 9 * dt; } }
+    const q = Math.hypot(m.x - CX, m.y - CY); if (q > R - 12) { m.x = CX + (m.x - CX) / q * (R - 12); m.y = CY + (m.y - CY) / q * (R - 12); }
+  }
+  cd -= dt;
+  const far = (m) => Math.hypot(m.x - HERO_AT[0], m.y - HERO_AT[1]), near = mobs.filter((m) => far(m) <= RANGE);
+  if (cd <= 0 && near.length) { cd = 0.3; const g = rnd() < 0.3 && near.includes(mobs[0]) ? mobs[0] : near.reduce((a, b) => (far(b) < far(a) ? b : a)); aim = face(...HERO_AT, [g.x, g.y]); shots.push({ x: HERO_AT[0], y: HERO_AT[1] - 6, t: g }); }
+  for (const s of [...shots]) {
+    const dx = s.t.x - s.x, dy = s.t.y - s.y, d = Math.hypot(dx, dy); s.u = dx / d; s.w = dy / d;
+    if (d < 10) { shots.splice(shots.indexOf(s), 1); const crit = rnd() < 0.2; s.t.hp -= crit ? 2 : 1; if (!quiet) pop(crit ? '1.28M!' : '107K', s.t.x, s.t.y - 16, crit); if (s.t.hp <= 0) Object.assign(s.t, mob(s.t.k)); }
+    else { s.x += s.u * 240 * dt; s.y += s.w * 240 * dt; }
+  }
+}
+const fr = mkPx(AW, TOP + AH);
+function frame(t) {
+  fr.im.data.set(bg.im.data); fr.clip = [0, TOP, AW, TOP + AH];
+  const wave = (t * 1.5) % (Math.PI * 2 + 2.5) - Math.PI;
+  for (const f of fans) {
+    const a = Math.atan2(Math.sin(f.a), Math.cos(f.a)), inWave = Math.abs(a - wave) < 0.32, beat = Math.floor(t * f.sp + f.ph) % 6, lean = inWave || (beat & 1 && f.mood > 0.4);
+    stamp(fr, f.pose[inWave || (f.mood > 0.65 && beat < 2) ? 2 : f.mood > 0.25 && beat % 2 ? 1 : 0], f.x + (lean ? f.in[0] : 0), f.y + (lean ? f.in[1] : 0));
+  }
+  for (const [rad, dash, col, edge] of [[RANGE, 8, '#eee3c4', '#a08c64'], [70 * 240 / 540, 5, '#c84c38', '#8a5a40']]) {
+    const n = Math.round(Math.PI * 2 * rad * 1.3);
+    for (let i = 0; i < n; i++) {
+      const q = i / n * Math.PI * 2, x = HERO_AT[0] + Math.cos(q) * rad, y = HERO_AT[1] + Math.sin(q) * rad, at = (i / 1.3 + (dash > 5 ? t * 3 : 0)) % (dash * 1.7);
+      if (Math.hypot(x - CX, y - CY) < R - 1 && at < dash) { fr.set(x, y + 1, edge); fr.set(x, y, col); }
+    }
+  }
+  for (const [x, y, c] of flags) { fr.rect(x, y - 6, 1, 14, OUT); for (let i = 0; i < 12; i++) { const o = Math.round(Math.sin(t * 6 - i * 0.6 + x) * 1.3 * i / 11), sh = Math.cos(t * 6 - i * 0.6 + x); fr.set(x + 1 + i, y - 7 + o, OUT); for (let j = 0; j < 7; j++) fr.set(x + 1 + i, y - 6 + j + o, RAMP[c][j === 3 ? 3 : sh > 0.2 ? 2 : 1]); fr.set(x + 1 + i, y + 1 + o, OUT); } }
+  for (const m of [...mobs].sort((a, b) => a.y - b.y)) {
+    const [s, v] = kinds[m.k], w = t * v * 0.55 + m.ph;
+    fig(fr, man(m.k, m.go ? w : 0.5), Math.round(m.x), Math.round(m.y), face(m.x, m.y, HERO_AT) + (m.go ? Math.sin(w) * 0.1 : 0), s, { shadow: m.k === 'boss' ? 9 : 6, r: 20 });
+  }
+  for (const s of shots) if (s.u !== undefined) for (let i = 0; i < 12; i++) { fr.dark(s.x - s.u * i + 4, s.y - s.w * i + 6, 0.86); fr.set(s.x - s.u * i, s.y - s.w * i, i < 2 ? '#ece2c4' : i > 9 ? '#ac4430' : '#38241a'); }
+  fig(fr, man('net', 0.7), 84, 258, face(84, 258, [mobs[1].x, mobs[1].y]), 0.92, { shadow: 6, r: 20 }); fig(fr, man('guard', 0.7), 156, 258, face(156, 258, [mobs[2].x, mobs[2].y]), 0.92, { shadow: 6, r: 20 });
+  fig(fr, man('hero', 1.2), ...HERO_AT, aim, 1.06, { shadow: 6, r: 20 });
+  for (const q of petals) { const y = TOP + ((q.y + t * q.s) % AH), x = q.x + Math.sin(t * 1.3 + q.ph) * 5; fr.set(x, y, q.c); if (Math.sin(t * 5 + q.ph) > 0) fr.set(x + 1, y, q.c); }
+  fr.rect(52, 41, 136, 10, OUT); fr.rect(53, 42, 134, 8, '#3a261c'); const n = Math.round(134 * clamp(mobs[0].hp / 26, 0, 1)); for (let j = 0; j < 8; j++) fr.rect(53, 42 + j, n, 1, RAMP.bronze[j === 0 ? 3 : j > 5 ? 1 : 2]);
+}
+
+// ---------- panels ----------
+Object.assign(ICON, {
+  laurel: ['.kk....kk.', 'kgGk..kGgk', 'kyGk..kGyk', 'kGgk..kgGk', 'kyGk..kGyk', 'kGgk..kgGk', '.kyGkkGyk.', '..kGrrGk..', '...krrk...', '....kk....'],
+  farm: ['....kGk...', '...kGgGk..', '..kGkgkGk.', '..kgGgGgk.', '..kGkgkGk.', '..kgGgGgk.', '...kkgkk..', '....kgk...', '....kbk...', '....kkk...'],
+  quarry: ['..........', '...kkkk...', '..kwwssk..', '..kwssSk..', '.kkkkkkkk.', 'kwwskkwwsk', 'kwssSkwsSk', 'kssSSkssSk', '.kkkkkkkk.', '..........'],
+  mint: ['..kkkkkk..', '.kGGGGggk.', 'kGGgkkggyk', 'kGgkGGgyyk', 'kGgkGggyyk', 'kGgkgggyyk', 'kGggkkgyyk', 'kggggyyyyk', '.kyyyyyyk.', '..kkkkkk..'],
+  market: ['kkkkkkkkkk', 'krrllrrllk', 'krrllrrllk', 'kRRssRRssk', '.kbkkkkbk.', '.kbkppkbk.', '.kbkGgkbk.', '.kbbbbbbk.', '.kbbbbbbk.', '.kkkkkkkk.'],
+  baths: ['..kkkkkk..', '.kllllssk.', 'klkkkkkksk', 'klkUUuuksk', 'klkUuuuksk', 'klkuuUuksk', 'klkuuuuksk', 'klkkkkkksk', '.kssssssk.', '..kkkkkk..'],
+  barracks: ['.kkkkkkkk.', 'kuuuGGuuuk', 'kuUuGguuuk', 'kuUuGguuuk', 'kGGGGgggyk', 'kGggggyyyk', 'kuuuGguuuk', '.kuuGguuk.', '..kuyyuk..', '...kkkk...'],
+  mars: ['....kk....', '..kkllkk..', '.kllGGlsk.', 'kllllllssk', 'kkkkkkkkkk', '.klkrrklk.', '.klkrRklk.', '.klkrRklk.', 'klllllsssk', 'kkkkkkkkkk'],
+  colos: ['..kkkkkk..', '.kllllssk.', 'klklklkssk', 'klklklkssk', 'kkkkkkkkkk', 'klklklkssk', 'klklklkssk', 'klklklkssk', 'kkkkkkkkkk', '..........'],
+  arch: ['kkkkkkkkkk', 'kGGGGgggyk', 'kkkkkkkkkk', 'klllllsssk', 'kllkkkkssk', 'klk....ksk', 'klk....ksk', 'klk....ksk', 'klk....ksk', 'kkk....kkk'],
+});
+const flat = (p, x, y, w, h, c, hi, lo) => { p.rect(x + 1, y + h, w - 2, 2, '#2f1f17'); p.rect(x, y + 1, w, h - 2, OUT); p.rect(x + 1, y, w - 2, h, OUT); p.rect(x + 1, y + 1, w - 2, h - 2, c); p.rect(x + 1, y + 1, w - 2, 1, hi); p.rect(x + 1, y + h - 3, w - 2, 2, lo); };
+const board = (x, y) => (y % 24 === 23 ? '#38241a' : noise(x / 30, y / 2 + Math.floor(y / 24) * 40) > 0.68 ? '#55382a' : '#4c3226');
+const label = (T) => (s, x, y, size, col, cls = '') => T.push(`<div class="t ${cls}" style="left:${x * U}px;top:${y * U}px;font-size:${size}px;color:${col}">${s}</div>`);
+// an Ionic pillar, 16 wide: scrolls and a gold band on top, a rounded, stepped foot below, and a fluted shaft in the middle
+const CAP = ['OOOOOOOOOOOOOOOO', 'OLLLLLLLLLLLLMMO', 'OMMMMMMMMMMMDDDO', 'OOOOOOOOOOOOOOOO', 'OGGGGGGGGGGGGggO', 'OLLLLLLMMMMLLLLO', 'OLOOOOLMDLOOOODO', 'OLOLLOLMDLOLLODO', 'OLOLOOLMDLOLOODO', 'OMOMMMMLMMOMMMDO', 'ODMOOOOOOOOOODSO', '.OOOLLMMMDDSOOO.', '..OGGGGGGGGggO..', '..OOOOOOOOOOOO..'];
+const FOOT = ['..OOOOOOOOOOOO..', '..OLLMMMMMDDSO..', '.OOOOOOOOOOOOOO.', '.OLLLLMMMMMDDSO.', '.OMMMMMMDDDDSSO.', '..OSSSSSSSSSSO..', '.OLLLMMMMMMDDSO.', 'OLLLLLMMMMMMDDSO', 'OMMMMMMMDDDDSSSO', 'OOOOOOOOOOOOOOOO', 'OLLLLLLLMMMMMDDO', 'OMMMMMMMMMMDDDSO', 'ODDDDDDDDDSSSSSO', 'OOOOOOOOOOOOOOOO'];
+const STONE = { O: OUT, L: '#ece2c4', M: '#cbb78e', D: '#a9916b', S: '#78614a', G: '#e0b450', g: '#a06e22' };
+function pillar(p, x0, y0, y1) {
+  const put = (map, y) => map.forEach((l, j) => [...l].forEach((ch, i) => { if (ch !== '.') p.set(x0 + i, y + j, STONE[ch]); }));
+  for (let y = y0; y < y1; y++) for (let i = -2; i < 20; i++) if (i > 13 || i < 2) p.dark(x0 + i, y, i > 13 ? 0.78 : 0.9);
+  // light from the left: bright side, dark side, and grooves cut into the stone
+  const base = [OUT, '#cbb78e', '#f0e6c8', '#a08860', '#e4d6b0', '#d3c199', '#8a7250', '#bda77e', '#a48c66', '#6a543e', '#7e6850', OUT];
+  for (let y = y0 + CAP.length; y < y1 - FOOT.length; y++) {
+    const k = y - y0 - CAP.length, foot = y1 - FOOT.length - y;
+    for (let i = 0; i < 12; i++) {
+      const x = x0 + 2 + i; p.set(x, y, base[i]); if (i === 0 || i === 11) continue;
+      if (k < 3) p.dark(x, y, 0.62); else if (k < 7 || (k < 9 && (x + y) & 1)) p.dark(x, y, 0.8);   // shade under the scrolls
+      if (foot < 3) p.dark(x, y, 0.8);
+      if (k % 56 === 55) p.dark(x, y, 0.6); else if (k % 56 === 54) p.dark(x, y, 0.88);   // joints between the stone drums
+      if (Math.abs(noise(x / 9 + 3, y / 13) - 0.5) < 0.014) p.dark(x, y, 0.78); else if (noise(x / 3, y / 5) > 0.74) p.dark(x, y, 0.92);
+    }
+  }
+  put(CAP, y0); put(FOOT, y1 - FOOT.length);
+}
+const PITCH = 34, RH = 30;
+function list(el, rows, top) {
+  const h = rows.length * PITCH + 4, box = document.createElement('div'), cv = document.createElement('canvas'); cv.width = 204; cv.height = h; cv.style.height = h * U + 'px';
+  const p = mkPx(204, h, cv), T = [], text = label(T);
+  for (let y = 0; y < h; y++) for (let x = 0; x < 204; x++) p.set(x, y, board(x + 18, y + top));
+  rows.forEach(([ic, name, lv, val, price, ok, auto], i) => {
+    const y = i * PITCH + 1; flat(p, 2, y, 197, RH, ok ? '#e6d6ac' : '#b8a37c', ok ? '#f6ecce' : '#ccb890', ok ? '#c4b080' : '#9a8662');
+    icon(p, ic, 7, y + 9);
+    text(`${name} <span style="font-size:15px;color:#6a4c36">${typeof lv === 'number' ? 'Lv ' + lv : lv}</span>`, 21, y + 3.6, 20, OUT); text(val, 21, y + 15.2, 18, '#4a3022');
+    if (auto) { flat(p, 109, y + 7, 36, 14, '#3d6aa8', '#6c9ccc', '#2a4a80'); text(auto, 127, y + 8.8, 15, '#f4ecd4', 'c'); }
+    flat(p, 148, y + 4, 48, 20, ok ? '#d9a63e' : '#8a765a', ok ? '#f2d27a' : '#a08c6c', ok ? '#a06e22' : '#6e5c46'); text(price, 172, y + 7.4, 19, ok ? OUT : '#e4d6b4', 'c');
+  });
+  p.done(); box.className = 'list'; box.style.top = top * U + 'px'; box.append(cv); box.insertAdjacentHTML('beforeend', T.join('')); el.append(box);
+  const th = document.createElement('div'); th.className = 'thumb'; el.append(th); const view = 780 - top * U, full = h * U;
+  const move = () => { th.style.height = view * view / full + 'px'; th.style.top = top * U + box.scrollTop * view / full + 'px'; }; box.onscroll = move; move();
+}
+function phone(id, tab) {
+  const el = document.getElementById(id), p = mkPx(AW, 520, el.querySelector('canvas')), T = [], text = label(T);
+  const bar = (x, y, w, h, part, r) => { p.rect(x, y, w, h, OUT); p.rect(x + 1, y + 1, w - 2, h - 2, '#3a261c'); const n = Math.round((w - 2) * part); for (let j = 0; j < h - 2; j++) p.rect(x + 1, y + 1 + j, n, 1, RAMP[r][j === 0 ? 3 : j >= h - 5 ? 1 : 2]); };
+  for (let y = 0; y < 520; y++) for (let x = 0; x < AW; x++) p.set(x, y, board(x, y));
+  // the top bar: gold, Glory, stage with its progress, menu
+  flat(p, 3, 2, 62, 16, '#3a261c', '#4c3226', '#2f1f17'); icon(p, 'coin', 8, 7); text('842K', 18, 4, 21, '#f2d27a');
+  flat(p, 68, 2, 56, 16, '#3a261c', '#4c3226', '#2f1f17'); text('<span style="font-size:14px;color:#c9a88c">GLORY</span> 625', 96, 4, 21, '#e89070', 'c');
+  flat(p, 127, 2, 84, 16, '#3a261c', '#4c3226', '#2f1f17'); text('STAGE 100', 169, 3.4, 19, '#f4ecd4', 'c'); p.rect(131, 14, 76, 2, '#5e4230'); p.rect(131, 14, 52, 2, '#d9a63e');
+  flat(p, 214, 2, 23, 16, '#8a6a48', '#a88660', '#6a4c36'); for (const y of [6, 9, 12]) p.rect(220, y, 11, 1, '#f4ecd4');
+  bar(3, 22, 234, 14, 0.71, 'gold'); text('THE CROWD ROARS: GOLD x2', 120, 23.6, 18, '#f4ecd4', 'c o'); text('BOSS', 120, 40.8, 15, '#f4ecd4', 'c o');
+  bar(0, 302, 240, 14, 0.82, 'red'); text('514K / 627K', 120, 303.4, 18, '#f4ecd4', 'c o');
+  [['HERO', 20, 64], ['ROME', 88, 64], ['TRIALS', 156, 64]].forEach(([s, x, w]) => { const on = s === tab; flat(p, x, 320, w, 17, on ? '#d9a63e' : '#8a6a48', on ? '#f2d27a' : '#a88660', on ? '#a06e22' : '#6a4c36'); text(s, x + w / 2, 322.2, 19, on ? OUT : '#f4ecd4', on ? 'c' : 'c o'); });
+  let top = 341;
+  if (tab === 'ROME') { [['farm', '2.33K', '+8/s', 20], ['quarry', '812', '+4.8/s', 90], ['mint', '5.56K', '+2.8/s', 154]].forEach(([ic, a, b, x]) => { icon(p, ic, x, 341); text(`${a} <span style="font-size:14px;color:#d9c8a2">${b}</span>`, x + 13, 340, 18, '#f4ecd4', 'o'); }); top = 353; }
+  pillar(p, 0, 316, 520); pillar(p, AW - 16, 316, 520);
+  p.done(); el.insertAdjacentHTML('beforeend', T.join(''));
+  list(el, tab === 'HERO' ? [['dmg', 'DAMAGE', 73, '95.6K > 107K', '809K', 1, 'HIGH'], ['spd', 'ATTACK SPEED', 71, 'x7.00 > x7.08', '816K', 1, 'NORMAL'], ['cc', 'CRIT CHANCE', 44, '49% > 50%', '918K', 0, 'LOW'], ['cd', 'CRIT DAMAGE', 70, 'x12.00 > x12.15', '887K', 0, 'LOW'], ['hp', 'MAX HP', 73, '627K > 702K', '809K', 1, 'OFF'], ['rg', 'REGEN', 45, '6.0%/s > 6.1%/s', '918K', 0]]
+    : [['farm', 'FARM', 20, '8 > 8.4 grain a second', '1.9K grain', 1], ['quarry', 'QUARRY', 16, '4.8 > 5.1 stone a second', '2.1K grain', 1], ['mint', 'MINT', 14, '2.8 > 3 denarii a second', '1.4K stone', 0], ['market', 'MARKET', 14, 'More gold from kills', '4.2K den.', 1], ['baths', 'BATHS', 12, 'More max HP', '1.6K stone', 0], ['barracks', 'BARRACKS', 11, 'More attack speed', '2.4K stone', 0], ['mars', 'TEMPLE OF MARS', 4, 'More damage', '6.1K den.', 0], ['colos', 'COLOSSEUM', 1, 'More gold on a full crowd', '8K stone', 0], ['arch', 'TRIUMPHAL ARCH', 'locked', 'Needs 850 Glory', 'LOCKED', 0]], top);
+  return p;
+}
+const phones = [phone('ph0', 'HERO'), phone('ph1', 'ROME')];
+const q = mkPx(90, 128, document.getElementById('big'));
+for (let y = 0; y < q.h; y++) for (let x = 0; x < q.w; x++) q.tone(x, y, 0.66 + (noise(x / 9, y / 9) - 0.5) * 0.14);
+['hero', 'foe', 'run', 'net', 'guard'].forEach((k, i) => fig(q, man(k, 1.1), 16 + (i % 3) * 29, 24 + Math.floor(i / 3) * 34, 0, 1, { shadow: 6, r: 21 })); fig(q, man('boss', 1.1), 62, 100, 0.3, 1.4, { shadow: 9, r: 20 }); fig(q, man('hero', 1.1), 20, 98, 0.7, 1, { shadow: 6, r: 21 }); q.done();
+const show = () => { for (const p of phones) p.c.putImageData(fr.im, 0, 0, 0, TOP, AW, AH); };
+for (let i = 0; i < 15; i++) step(0.07, true);
+let t = 1; frame(t); show();
+setInterval(() => { if (document.hidden) return; t += 0.07; step(0.07); frame(t); show(); }, 70);
+</script>
+</body>
+</html>

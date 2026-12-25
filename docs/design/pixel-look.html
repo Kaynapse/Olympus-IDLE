@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Olympus Idle: pixel marble look</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
+<style>
+  body { margin: 0; padding: 20px 12px 40px; background: #0c0d10; color: #e8e8ec; font-family: system-ui, Arial, sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 4px; text-align: center; }
+  .sub { text-align: center; color: #9aa3b5; font-size: 14px; margin: 0 0 22px; }
+  .row { display: flex; flex-wrap: wrap; gap: 36px; justify-content: center; align-items: flex-start; }
+  h2 { font-size: 16px; margin: 0 0 10px; }
+  canvas, .ic { image-rendering: pixelated; }
+
+  .phone { width: 360px; border-radius: 22px; overflow: hidden; border: 5px solid #000; background: #e6e0d2; color: #2a2c48; font-family: 'Jersey 15', monospace; }
+  .crowd { padding: 7px 10px 8px; background: #2a2c48; }
+  .cbar { height: 20px; border: 2px solid #f0cc60; position: relative; background: #1a1b30; }
+  .cfill { width: 71%; height: 100%; background: #e0a83c; box-shadow: inset 0 4px 0 #f6dc84, inset 0 -4px 0 #b07c24; }
+  .cbar::before, .cbar::after { content: ''; position: absolute; top: 0; bottom: 0; width: 2px; background: #f0cc60; left: 33.3%; }
+  .cbar::after { left: 66.6%; }
+  .cbar span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 16px; letter-spacing: 1px; color: #fff; text-shadow: 1px 1px 0 #2a2c48, -1px 1px 0 #2a2c48, 1px -1px 0 #2a2c48, -1px -1px 0 #2a2c48; }
+  .arena { position: relative; line-height: 0; }
+  .arena canvas { width: 360px; height: 384px; }
+  .ov { position: absolute; line-height: 1; font-weight: 700; text-shadow: 1px 1px 0 #fff, -1px 1px 0 #fff, 1px -1px 0 #fff, -1px -1px 0 #fff; }
+  .bossbar { position: absolute; left: 70px; top: 8px; width: 220px; height: 14px; border: 2px solid #2a2c48; background: #5c5870; line-height: 1; }
+  .bossbar i { display: block; width: 62%; height: 100%; background: #c8402c; box-shadow: inset 0 3px 0 #e8705c; }
+  .bossbar span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 14px; color: #fff; letter-spacing: 1px; }
+  .hp { height: 18px; background: #5c5870; position: relative; border-top: 2px solid #2a2c48; border-bottom: 2px solid #2a2c48; }
+  .hp i { display: block; width: 82%; height: 100%; background: #58a84c; box-shadow: inset 0 4px 0 #88cc70, inset 0 -3px 0 #3c7c38; }
+  .hp span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 15px; color: #fff; text-shadow: 1px 1px 0 #2a2c48; }
+  .res { display: flex; justify-content: space-between; align-items: baseline; padding: 9px 14px 8px; font-size: 21px; }
+  .res .g { color: #8c6410; font-size: 25px; }
+  .res .gl { color: #a8402c; }
+  .px { border: 2px solid var(--b, #6c6884); box-shadow: 0 2px 0 var(--sh, #b8b2a4); background: var(--bg, #f8f5ec); }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr 1fr 42px; gap: 6px; padding: 0 10px; }
+  .tab { padding: 7px 0; text-align: center; font-size: 19px; letter-spacing: 1px; }
+  .tab.on { --bg: #2a2c48; --b: #2a2c48; color: #f0cc60; }
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 9px 8px; padding: 10px 10px 14px; }
+  .card { position: relative; padding: 7px 9px; height: 76px; }
+  .card.ok { --bg: #f0cc60; --b: #a07820; --sh: #c8a040; box-shadow: 0 2px 0 var(--sh), inset 0 2px 0 #f8e49c; }
+  .ic { width: 18px; height: 18px; vertical-align: -3px; margin-right: 6px; }
+  .nm { font-size: 17px; letter-spacing: .5px; white-space: nowrap; }
+  .lv { position: absolute; right: 9px; top: 8px; font-size: 15px; opacity: .7; }
+  .val { font-size: 21px; margin-top: 2px; white-space: nowrap; }
+  .val i { font-style: normal; opacity: .55; }
+  .cost { position: absolute; right: 9px; bottom: 5px; font-size: 19px; color: #5c586c; }
+  .card.ok .cost { color: #2a2c48; }
+  .auto { position: absolute; left: 9px; bottom: 7px; font-size: 14px; padding: 0 5px; border: 2px solid currentColor; }
+
+  .board { width: min(360px, 100%); }
+  .sprites { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; background: #e6e0d2; padding: 16px; border-radius: 8px; }
+  .sprites figure { margin: 0; text-align: center; color: #2a2c48; font: 16px 'Jersey 15', monospace; }
+  .sprites canvas { display: block; margin: 0 auto 6px; }
+  .pal { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 14px; }
+  .pal i { width: 28px; height: 28px; display: block; }
+  ul { color: #b8becc; font-size: 14px; padding-left: 18px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<h1>Olympus Idle: pixel marble look</h1>
+<p class="sub">Pixel art, arena seen from above, marble and columns. A first target, not final art. The game has not changed.</p>
+
+<div class="row">
+  <div>
+    <h2>In the game</h2>
+    <div class="phone">
+      <div class="crowd"><div class="cbar"><div class="cfill"></div><span>THE CROWD ROARS · GOLD x2</span></div></div>
+      <div class="arena">
+        <canvas id="arena" width="180" height="192"></canvas>
+        <div class="bossbar"><i></i><span>BOSS</span></div>
+        <div class="ov" style="left:262px;top:94px;font-size:18px;color:#2a2c48">107K</div>
+        <div class="ov" style="left:150px;top:70px;font-size:27px;color:#c8402c">1.28M!</div>
+      </div>
+      <div class="hp"><i></i><span>514K / 627K</span></div>
+      <div class="res"><span class="g">● 842K</span><span class="gl">GLORY 625</span><span>STAGE 100</span></div>
+      <div class="tabs"><div class="tab px on">HERO</div><div class="tab px">ROME</div><div class="tab px">TRIALS</div><div class="tab px">≡</div></div>
+      <div class="cards" id="cards"></div>
+    </div>
+  </div>
+  <div class="board">
+    <h2>The pieces, enlarged</h2>
+    <div class="sprites" id="sprites"></div>
+    <div class="pal" id="pal"></div>
+    <ul>
+      <li>One pixel size everywhere. No smooth edges.</li>
+      <li>Dark navy outlines on figures, softer grey on stone.</li>
+      <li>Light comes from the top left.</li>
+      <li>Blue is you, red is the enemy, gold is reward.</li>
+      <li>The crowd sits in the stands behind the columns.</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+const PAL = { k: '#2a2438', s: '#e8b890', S: '#c08860', b: '#3a66c4', B: '#27478c', g: '#f0cc60', G: '#b08828', r: '#c8402c', R: '#8c2a20',
+  w: '#f8f5ec', W: '#c8c4c8', m: '#c89048', M: '#8c5c28', h: '#5c3a24', d: '#6c4420', t: '#3aa090', T: '#287064', a: '#9aa0b0', A: '#6c7284' };
+const HERO = [
+  '......kkkk......', '.....khhhhk.....', '....kghhhhgk....', '....kgghhggk....', '....khhhhhhk..m.', '.....kSSSSk....m',
+  '...kkbbbbbbkk..m', '..kbbbbbbbbbbk.m', '..ksbbBbbBbbsssm', '..ksbbbBBbbbkk.m', '..kskbbbbbbk...m', '...k.kggggk....m',
+  '.....kbbbbk...m.', '.....kbBBbk.....', '.....ksk.ksk....', '.....ksk.ksk....', '.....kdk.kdk....', '......k...k.....'];
+const ALLY = HERO.map((r, y) => r.slice(0, 13) + '...').map((r, y) => (y === 8 ? '..ksbbBbbBbbsk..' : r));
+const FOE = [
+  '......rrrr....W.', '.....rrrrrr...W.', '.....kmmmmk...d.', '....kmmmmmmk..d.', '....kmksskmk..d.', '....kmssssmk..d.',
+  '.....kksskk...d.', '...kkrrrrrrkk.d.', '..kmmmkrrrrrsskd', '.kmMMMmkrrrkkskd', '.kmMgMmkrrrk..d.', '.kmMMMmkrrrk..d.',
+  '..kmmmkggggk..d.', '...kkkkrRRrk..d.', '.....ksk.ksk..d.', '.....ksk.ksk....', '.....kmk.kmk....', '......k...k.....'];
+const BOSS = [
+  '........RRRRRRRR........', '.......RrrrrrrrR........', '......RrrrrrrrrrR.......', '.......kggggggggk.......', '......kggggggggggk......',
+  '......kgggkkkkgggk......', '......kggkSssSkggk......', '......kggksssskggk......', '......kgGkSssSkGgk......', '.......kGGkkkkGGk.......',
+  '....kkkkkGGGGGGkkkkk....', '...kRRRkrrrrrrrrkssSk...', '..kRrrrRkrrrrrrrkssSk...', '.kRrrggrrRkrrrrrkkSsk...', '.kRrggggrRkrrrrrk.kssk..',
+  '.kRrggggrRkRrrrRk.kssk.W', '.kRrrggrrRkRRRRRk..kk.WW', '..kRrrrRkgggggggk....WWk', '...kRRRk.kGGGGGk....WWk.', '....kkk..krrrrrk...WWk..',
+  '.........krrkrrk..kdk...', '.........krrkrrk.kdk....', '.........ksskssk........', '.........ksskssk........', '.........kmmkmmk........', '.........kMMkMMk........', '..........kk.kk.........'];
+const ICONS = {
+  dmg: ['....k....', '...kkk...', '..kkkkk..', '....k....', '....k....', '....k....', '....k....', '...k.k...', '..k...k..'],
+  spd: ['.........', 'k...k....', 'kk..kk...', 'kkk.kkk..', 'kkkkkkkk.', 'kkk.kkk..', 'kk..kk...', 'k...k....', '.........'],
+  cc: ['..kkkkk..', '.k.....k.', 'k..kkk..k', 'k.k...k.k', 'k.k.k.k.k', 'k.k...k.k', 'k..kkk..k', '.k.....k.', '..kkkkk..'],
+  cd: ['....k....', '....k....', 'k..kkk..k', '.kkkkkkk.', '..kkkkk..', '.kkkkkkk.', 'k..kkk..k', '....k....', '....k....'],
+  hp: ['.kk...kk.', 'kkkk.kkkk', 'kkkkkkkkk', 'kkkkkkkkk', '.kkkkkkk.', '..kkkkk..', '...kkk...', '....k....', '.........'],
+  rg: ['....k....', '...kkk...', '...kkk...', '..kkkkk..', '.kkkkkkk.', '.kkkkkkk.', '.kkkkkkk.', '..kkkkk..', '...kkk...'],
+};
+const spr = (c, map, x, y, swap = {}) => map.forEach((row, j) => [...row].forEach((ch, i) => {
+  if (ch === '.') return;
+  c.fillStyle = PAL[swap[ch] || ch]; c.fillRect(x + i, y + j, 1, 1);
+}));
+const box = (c, x, y, w, h, fill, out) => { c.fillStyle = out; c.fillRect(x, y, w, h); c.fillStyle = fill; c.fillRect(x + 1, y + 1, w - 2, h - 2); };
+const px = (c, x, y, col) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), 1, 1); };
+let seed = 7; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+
+function column(c, x, y) {
+  const O = '#7c7890';
+  c.fillStyle = 'rgba(40,36,60,.22)'; c.fillRect(x + 4, y + 36, 15, 3); c.fillRect(x + 6, y + 39, 12, 1);
+  box(c, x + 1, y + 33, 14, 5, '#e8e4dc', O); box(c, x + 2, y + 30, 12, 4, '#f8f5ec', O);
+  box(c, x + 3, y + 6, 10, 25, '#f8f5ec', O);
+  c.fillStyle = '#d0ccd4'; for (const fx of [6, 8, 10]) c.fillRect(x + fx, y + 8, 1, 22);
+  c.fillStyle = '#b4b0c0'; c.fillRect(x + 11, y + 7, 1, 23);
+  c.fillStyle = '#ffffff'; c.fillRect(x + 4, y + 7, 1, 23);
+  box(c, x + 1, y + 3, 14, 4, '#e8e4dc', O); box(c, x, y, 16, 4, '#f8f5ec', O);
+  c.fillStyle = '#f0cc60'; c.fillRect(x + 2, y + 4, 2, 2); c.fillRect(x + 12, y + 4, 2, 2);
+}
+function shadow(c, x, y, w) { c.fillStyle = 'rgba(40,36,60,.22)'; c.fillRect(x + 1, y, w - 2, 1); c.fillRect(x, y + 1, w, 2); c.fillRect(x + 1, y + 3, w - 2, 1); }
+function line(c, x0, y0, x1, y1, col) { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)); for (let i = 0; i <= n; i++) px(c, x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n, col); }
+
+function drawArena() {
+  const c = document.getElementById('arena').getContext('2d'), W = 180, H = 192;
+  // marble floor: 16 px slabs, two tones, a few veins
+  for (let ty = -1; ty < 13; ty++) for (let tx = -1; tx < 12; tx++) {
+    const x = tx * 16 + 2, y = ty * 16 + 6;
+    c.fillStyle = (tx + ty) % 2 ? '#ece7da' : '#e2dccd'; c.fillRect(x, y, 16, 16);
+    c.fillStyle = '#d2cbbb'; c.fillRect(x, y + 15, 16, 1); c.fillRect(x + 15, y, 1, 16);
+    c.fillStyle = '#f6f2e8'; c.fillRect(x, y, 15, 1);
+    if (rnd() < 0.45) { let vx = x + 2 + rnd() * 8, vy = y + 2 + rnd() * 4; for (let i = 0; i < 5 + rnd() * 5; i++) { px(c, vx, vy, '#c9c4c4'); vx += 1; vy += rnd() < 0.6 ? 1 : 0; } }
+  }
+  // gold inlay lines along the colonnades, and the hero's range as a mosaic ring
+  c.fillStyle = '#d8b050'; for (let y = 34; y < H; y += 4) { c.fillRect(31, y, 1, 2); c.fillRect(148, y, 1, 2); }
+  for (let a = 0; a < 120; a++) { const t = a / 120 * Math.PI * 2; px(c, 90 + Math.cos(t) * 58, 166 + Math.sin(t) * 58, a % 2 ? '#b89c5c' : '#d8c890'); }
+  // back wall with the gate the enemies come through
+  c.fillStyle = '#cfc8ba'; c.fillRect(0, 0, W, 24);
+  for (let y = 0; y < 24; y += 8) for (let x = (y / 8 % 2) * 8 - 8; x < W; x += 16) { c.fillStyle = '#ded8cb'; c.fillRect(x + 1, y + 1, 15, 7); c.fillStyle = '#f0ebe0'; c.fillRect(x + 1, y + 1, 15, 1); }
+  c.fillStyle = '#7c7890'; c.fillRect(0, 24, W, 1); c.fillStyle = '#f0cc60'; c.fillRect(0, 25, W, 1);
+  box(c, 64, 0, 52, 26, '#2a2438', '#7c7890'); c.fillStyle = '#3c3654'; c.fillRect(68, 6, 44, 19); c.fillStyle = '#4c4668'; c.fillRect(74, 12, 32, 13);
+  for (let i = 0; i < 3; i++) { c.fillStyle = ['#f8f5ec', '#e8e4dc', '#d8d2c6'][i]; c.fillRect(60 - i * 3, 26 + i * 3, 60 + i * 6, 3); c.fillStyle = '#b4b0b8'; c.fillRect(60 - i * 3, 28 + i * 3, 60 + i * 6, 1); }
+  // stands with the crowd, behind a low wall
+  for (const [sx, wx] of [[0, 11], [169, 166]]) {
+    c.fillStyle = '#4a4664'; c.fillRect(sx, 26, 11, H);
+    for (let y = 28; y < H; y += 5) for (let x = sx + 1; x < sx + 10; x += 5) {
+      const col = ['#e8b890', '#c08860', '#e8b890', '#8c5c40'][Math.floor(rnd() * 4)], tun = ['#c8402c', '#3a66c4', '#f0cc60', '#f8f5ec', '#3aa090'][Math.floor(rnd() * 5)], dx = Math.floor(rnd() * 2);
+      c.fillStyle = col; c.fillRect(x + dx, y, 3, 2); c.fillStyle = tun; c.fillRect(x + dx, y + 2, 3, 2);
+    }
+    box(c, wx, 26, 3, H, '#f0ebe0', '#7c7890');
+  }
+  for (const y of [34, 84, 134]) { column(c, 13, y); column(c, 151, y); }
+
+  // the fight
+  const foes = [[34, 70], [124, 60], [134, 104]];
+  shadow(c, 80, 62, 20); spr(c, BOSS, 78, 36);
+  for (const [x, y] of foes) { shadow(c, x + 3, y + 16, 11); spr(c, FOE, x, y); }
+  shadow(c, 59, 124, 11); spr(c, FOE, 56, 108);
+  for (let a = 0; a < 44; a++) { const t = a / 44 * Math.PI * 2; px(c, 63.5 + Math.cos(t) * 12, 117 + Math.sin(t) * 12, a % 4 === 3 ? '#b8e0ff' : '#58a8f0'); }
+  for (const [x1, y1] of [[126, 122], [70, 128], [91, 70]]) { line(c, 90, 150, x1, y1, '#6c4420'); px(c, x1, y1, '#f8f5ec'); px(c, x1, y1 + 1, '#a8a4b0'); }
+  shadow(c, 59, 168, 11); spr(c, ALLY, 54, 152, { b: 't', B: 'T', g: 'w', G: 'W' });
+  shadow(c, 111, 162, 11); spr(c, ALLY, 106, 146, { b: 'a', B: 'A', g: 'm', G: 'M' });
+  shadow(c, 85, 172, 11); spr(c, HERO, 80, 156);
+}
+
+function big(map, scale, label, swap) {
+  const cv = document.createElement('canvas'); cv.width = map[0].length; cv.height = map.length;
+  cv.style.width = cv.width * scale + 'px'; cv.style.height = cv.height * scale + 'px';
+  spr(cv.getContext('2d'), map, 0, 0, swap);
+  const f = document.createElement('figure'); f.append(cv, label); return f;
+}
+function icon(name, col) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 9; const c = cv.getContext('2d');
+  ICONS[name].forEach((r, j) => [...r].forEach((ch, i) => { if (ch !== '.') { c.fillStyle = col; c.fillRect(i, j, 1, 1); } }));
+  return cv.toDataURL();
+}
+
+drawArena();
+const S = document.getElementById('sprites');
+S.append(big(HERO, 5, 'Hero'), big(FOE, 5, 'Fighter'), big(BOSS, 5, 'Boss'), big(ALLY, 5, 'Net fighter', { b: 't', B: 'T', g: 'w', G: 'W' }));
+const colCv = document.createElement('canvas'); colCv.width = 20; colCv.height = 41; colCv.style.width = '100px'; colCv.style.height = '205px'; column(colCv.getContext('2d'), 0, 0);
+const colF = document.createElement('figure'); colF.append(colCv, 'Column'); S.append(colF);
+document.getElementById('pal').innerHTML = ['#2a2438', '#7c7890', '#c8c4c8', '#e2dccd', '#f8f5ec', '#f0cc60', '#b08828', '#3a66c4', '#27478c', '#c8402c', '#8c2a20', '#58a84c', '#e8b890', '#6c4420'].map((c) => `<i style="background:${c}"></i>`).join('');
+const cards = [
+  ['dmg', 'DAMAGE', 73, '95.6K', '107K', '809K', 1, 'AUTO: HIGH'], ['spd', 'ATTACK SPEED', 71, 'x7.00', 'x7.08', '816K', 1],
+  ['cc', 'CRIT CHANCE', 44, '49%', '50%', '918K', 0, 'AUTO: LOW'], ['cd', 'CRIT DAMAGE', 70, 'x12.00', 'x12.15', '887K', 0],
+  ['hp', 'MAX HP', 73, '627K', '702K', '809K', 1], ['rg', 'REGEN', 45, '6.0%/s', '6.1%/s', '918K', 0]];
+document.getElementById('cards').innerHTML = cards.map(([ic, n, lv, a, b, c, ok, auto]) => `
+  <div class="card px${ok ? ' ok' : ''}"><div class="nm"><img class="ic" src="${icon(ic, '#2a2c48')}">${n}</div><div class="lv">Lv ${lv}</div>
+  <div class="val">${a} <i>→</i> ${b}</div>${auto ? `<div class="auto">${auto}</div>` : ''}<div class="cost">● ${c}</div></div>`).join('');
+</script>
+</body>
+</html>

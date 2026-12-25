@@ -16,23 +16,13 @@ if (!['pace', 'trials', 'check'].includes(mode)) {
 global.Phaser = { Scene: class {}, Game: class {}, Scale: {} };
 global.location = { search: '' };
 global.localStorage = { getItem: () => null, setItem() {} };
-(0, eval)(fs.readFileSync(path.join(__dirname, '..', 'game.js'), 'utf8') + ';Object.assign(globalThis, { Play, CFG, BK, UP_BY });');
+(0, eval)(fs.readFileSync(path.join(__dirname, '..', 'game.js'), 'utf8') + ';Object.assign(globalThis, { Play, CFG, BK, UP_BY, NO_DRAW });');
 if (opt('--set')) new Function('C', opt('--set'))(CFG);
 
-const shape = new Proxy({}, { get: (o, k) => (k === 'scale' ? 1 : () => shape), set: () => true });   // swallows every drawing call
-for (const f of ['refresh', 'refreshRome', 'refreshTrials', 'banner', 'cheer', 'number', 'dmgNumber', 'tip', 'burst', 'shake', 'drawBuilding', 'drawTeam', 'drawShield', 'saveGame']) Play.prototype[f] = () => {};
-Play.prototype.coin = function (x, y, amount) { this.S.gold += amount; };
-Play.prototype.fire_bow = function (w, target, dmg, n) { this.hit(target, dmg, w.knock, false, undefined, n); };
-// the rules half of crowdTick in game.js: keep the two in step
-Play.prototype.crowdTick = function (dt) {
-  const S = this.S, H = CFG.hype;
-  if (this.isBossStage()) S.streakT = H.streakWindow * 2;
-  else if ((S.streakT -= dt) <= 0) S.streak = 0;
-  if (S.roar > 0) { if ((S.roar -= dt) <= 0) S.hype = H.roarDropTo; }
-  else if (!this.rule().drain && (S.hypeIdle += dt) > H.grace) S.hype = Math.max(0, S.hype - H.decay * dt);
-  S.tier = this.hypeTier();
-};
+Object.assign(Play.prototype, NO_DRAW);
+Play.prototype.crowdTick = Play.prototype.crowdRules;
 
+const GAPS = [3, 3, 4, 12];   // hours away after each session
 const DT = 1 / 20, every = (n, s) => n % Math.round(s / DT) === 0;
 // spending habits: a higher weight means that upgrade is bought more eagerly
 const HABITS = {
@@ -52,7 +42,6 @@ const SAVE = 0.3;   // the planner keeps this share of the gold for interest
 
 function newGame() {
   const p = new Play();
-  p.add = p.tweens = p.time = p.world = p.heroBody = p.gloryTxt = shape;
   p.allyCd = { net: 1, shield: 1, wolf: 1 };
   p.init();
   return p;
@@ -85,7 +74,7 @@ function buildRome(p) {
   }
 }
 
-// Plays to stage 200: 10-minute sessions with 2 hours away in between. A failed trial is retried 10 stages later.
+// Plays to stage 200: four 10-minute sessions a day, with 3, 3, 4 and 12 hours in between. A failed trial is retried 10 stages later.
 function playThrough(doTrials) {
   const p = newGame(), S = p.S, log = [], rome = {}, trials = {}, retryAt = {};
   let trial = null, next = 10;
@@ -108,7 +97,7 @@ function playThrough(doTrials) {
       if (!S.trial && p.picksLeft() > 0) S.team[Object.keys(S.team).sort((a, b) => S.team[a] - S.team[b])[0]]++;
       buildRome(p);
     }
-    if (every(n, 600)) { p.produce(7200 * CFG.save.offlineRate); p.pushAway(7200); }
+    if (every(n, 600)) { const s = Math.min(CFG.save.offlineCapH, GAPS[Math.round(n * DT / 600) % 4]) * 3600; p.produce(s * CFG.save.offlineRate); p.pushAway(s); }
     while (best() >= next) {
       rome[next] = { ...S.b };
       log.push({ stage: next, minutes: Math.round(S.t / 60), deaths: (S.main || S).deaths, glory: Math.round(S.glory), roars: S.roars });
@@ -231,6 +220,59 @@ function check() {
       p.hit(c, 10, 0, false, undefined, 2.5); assert.strictEqual(c.shield, n - 2.5);
       p.hit(c, 10, 0, false, undefined, 99); assert.strictEqual(c.shield, 0);
     },
+    'auto-buy buys one upgrade per interval, by priority, and never when off'() {
+      const p = newGame(), S = p.S, E = CFG.trials.autoEvery, total = () => Object.values(S.lv).reduce((a, b) => a + b);
+      for (const k in T) S.done[k] = true;
+      S.gold = 1e9;
+      for (let i = 0; i < (E * 5 - 1) / DT; i++) p.autoBuy(DT);
+      assert.strictEqual(total(), 5);
+      for (const k in S.lv) S.auto[k] = 'OFF';
+      S.auto.regen = 'HIGH'; for (let i = 0; i < E * 3 / DT; i++) p.autoBuy(DT);
+      assert(S.lv.regen >= 3 && total() <= 9);
+      Object.assign(S.lv, { dmg: 0, hp: 0 }); Object.assign(S.auto, { regen: 'OFF', dmg: 'LOW', hp: 'HIGH' });
+      assert.strictEqual(p.autoPick(), 'hp');
+      S.auto.dmg = 'HIGH'; S.auto.hp = 'LOW'; assert.strictEqual(p.autoPick(), 'dmg');
+      S.gold = 0; for (let i = 0; i < 100 / DT; i++) p.autoBuy(DT);
+      const was = total(); S.gold = 1e9; p.autoBuy(DT); assert.strictEqual(total(), was + 1, 'waiting without gold must not save up purchases');
+    },
+    'auto-buy only covers upgrades whose trial is won; an old save keeps its off switch'() {
+      const get = localStorage.getItem;
+      localStorage.getItem = () => JSON.stringify({ best: 60, stage: 60, done: { string: false, giants: true } });
+      try { const p = newGame(); assert.deepStrictEqual(p.autos().sort(), ['hp', 'regen']); p.cycleAuto('critC'); assert(p.autos().includes('critC')); } finally { localStorage.getItem = get; }
+    },
+    'the Hydra grows heads, is safe behind them, and pays once'() {
+      const p = newGame(), S = p.S, H = CFG.hydra;
+      Object.assign(S, { stage: H.stage, best: H.stage, glory: 235, hp: 1e9 }); S.lv.hp = 200;
+      const b = S.boss = p.spawnEnemy('boss'); b.y = 200;
+      const heads = () => S.enemies.filter((e) => e.type === 'head' && !e.dead);
+      for (const n of H.heads) {
+        p.hit(b, 1e12, 0); assert(b.immune && !b.dead); assert.strictEqual(heads().length, n);
+        const hp = b.hp; p.hit(b, 1e12, 0); assert.strictEqual(b.hp, hp);
+        assert.strictEqual(p.closest(1e4).type, 'head');
+        S.hp = p.stat('hp'); const full = S.hp; for (let i = 0; i < (H.every + 0.2) / DT; i++) p.moveEnemies(DT); assert(S.hp < full, 'heads bite from a distance');
+        for (const h of heads()) p.hit(h, 1e12, 0);
+        p.moveEnemies(DT); assert(!b.immune);
+      }
+      p.hit(b, 1e12, 0); assert(b.dead && S.stage === H.stage + 1);
+      assert(S.glory >= 235 + H.glory && S.glory >= CFG.rome.b.mars.glory);
+      S.stage = H.stage; assert(!p.isHydra(), 'a normal boss afterwards');
+    },
+    'the Hydra stays out of trials and later saves'() {
+      const p = start('silent', CFG.hydra.stage); assert(!p.isHydra());
+      const q = newGame(); q.S.best = 100; q.S.stage = CFG.hydra.stage; assert(!q.isHydra());
+    },
+    'shields are extra HP, start after stage 100 and stay out of trials'() {
+      const A = CFG.armor, frac = (p, type) => { let n = 0, s = 0; for (let i = 0; i < 600; i++) { const e = p.spawnEnemy(type); if (e.shield > 0) { n++; s = e.shield / e.maxHp; } } return [n / 600, s]; };
+      const p = newGame(); for (const stage of [1, 100]) { p.S.stage = stage; assert.strictEqual(frac(p, 'walker')[0], 0); }
+      for (const t of A.tiers) { p.S.stage = t.from; const [n, s] = frac(p, 'brute'); assert(Math.abs(n - A.chance) < 0.1 && Math.abs(s - t.share) < 1e-9); }
+      assert.strictEqual(A.tiers[0].from, 101);
+      assert.strictEqual(frac(start('giants', 20), 'brute')[0], 0);
+    },
+    'damage goes through the shield first, the rest hits the enemy, and breaking it knocks them back'() {
+      const p = newGame(), e = put(p, 'walker', 270, 200); e.armor = true; e.shield = e.shieldMax = 100;
+      rolls(0.5, () => p.hit(e, 60, 4)); assert(Math.abs(e.shield - 40) < 1e-9 && e.hp === 1e9 && !e.kb, 'no knockback behind a shield');
+      rolls(0.5, () => p.hit(e, 60, 4)); assert(e.shield === 0 && Math.abs(1e9 - e.hp - 20) < 1e-3 && e.kb >= CFG.armor.knock);
+    },
     'every trial loss names a killer and a hint'() {
       for (const k in T) { const p = start(k), e = put(p, 'walker', 0, 0); assert(p.whyDied(e).includes(T[k].hint)); }
     },
@@ -238,7 +280,57 @@ function check() {
       const p = newGame(); for (const k in T) p.S.done[k] = true;
       assert.deepStrictEqual(p.autos().sort(), Object.keys(p.S.lv).sort());
       p.S.done = { giants: true }; p.heroDps = () => 1e9; assert.strictEqual(p.pushAway(600), null);
-      p.S.done = { silent: false }; assert(p.pushAway(600));
+      p.S.done = { silent: false }; assert(p.pushAway(1200));
+    },
+    'the boss waits until the arena is empty'() {
+      const p = newGame(), S = p.S; S.stage = 20; S.best = 30; S.lv.hp = 200; S.hp = p.stat('hp');
+      const e = put(p, 'walker', 270, 100); p.attack = p.teamTick = () => {}; p.enterStage();
+      for (let i = 0; i < 5 / DT; i++) p.step(DT);
+      assert(!S.boss, 'an enemy is still alive');
+      e.dead = true; for (let i = 0; i < (CFG.stage.bossDelay + 0.2) / DT; i++) p.step(DT);
+      assert(S.boss);
+    },
+    'after a charge the boss goes back to where he dashed from'() {
+      for (const y of [120, 455]) {   // far away, and right next to the hero
+        const p = newGame(), S = p.S; S.stage = 20; S.best = 30; S.lv.hp = 200; S.hp = p.stat('hp');
+        const b = put(p, 'boss', 200, y); b.gates = [1]; p.hit(b, 1, 0); assert(b.immune);
+        const full = S.hp; let n = 0; while (S.hp === full && n++ < 10 / DT) p.moveEnemies(DT);
+        assert(S.hp < full && !b.immune); n = 0;
+        do p.moveEnemies(DT); while (b.back && n++ < 5 / DT);
+        assert(Math.hypot(b.x - 200, b.y - y) < 8, Math.round(b.x) + ',' + Math.round(b.y)); assert(n < 1.5 / DT);
+        const d = b.y; if (y < 200) { p.moveEnemies(DT); assert(b.y > d, 'and walks in again'); }
+      }
+    },
+    'time away: the hero fights a short real fight, never more than its share'() {
+      const p = newGame(), S = p.S, P = CFG.trials.push; let t = 0;
+      S.done = { silent: true }; S.t = 50; S.b.farm = 5;
+      p.step = function (dt) { t += dt; return Play.prototype.step.call(this, dt); };
+      const run = (s) => { t = 0; assert(p.pushAway(s)); return t; }, res = JSON.stringify(S.res);
+      assert(Math.abs(run(1200) - 1200 * P.share) <= P.tick);
+      assert(Math.abs(run(7200) - P.maxS) < 1e-6 && Math.abs(run(28800) - P.maxS) < 1e-6);
+      assert.strictEqual(JSON.stringify(S.res), res, 'Rome is paid separately');
+      assert(S.t === 50 && S.deaths === 0 && S.critT <= S.t && !S.boss && S.enemies.every((e) => e.dead));
+      S.trial = 'giants'; assert.strictEqual(p.pushAway(7200), null);
+    },
+    'time away: short absences add up instead of paying each time or never'() {
+      const p = newGame(), S = p.S, P = CFG.trials.push; let t = 0;
+      S.done = { silent: true }; S.enemies = [{ dead: false, body: NO_DRAW.add, bar: NO_DRAW.add }];
+      p.step = function (dt) { t += dt; return Play.prototype.step.call(this, dt); };
+      assert.strictEqual(p.pushAway(20), null); assert(t === 0 && S.enemies.length === 1 && !S.enemies[0].dead, 'the live fight goes on');
+      for (let i = 1; i < 180; i++) p.pushAway(20);
+      assert(Math.abs(t + S.owed - 3600 * P.share) < 1, 'fought ' + t);
+      assert(p.saveData().owed === S.owed);
+    },
+    'time away: a hero who would die does not climb'() {
+      const p = newGame(), S = p.S;
+      S.done = { silent: true }; S.stage = S.best = 100; S.lv.dmg = 90; S.lv.spd = 70; S.team = { net: 1, shield: 1, wolf: 0 };
+      let died = 0; p.die = function (e) { died++; return Play.prototype.die.call(this, e); };
+      p.pushAway(7200); assert(S.best <= 101 && died > 0, 'reached ' + S.best + ', died ' + died);
+    },
+    'Rome works for 8 hours while away'() {
+      const p = newGame(); let s; p.away = (x) => { s = x; };
+      p.lastSeen = Date.now() - 5 * 3600e3; p.applyAway(); assert(Math.abs(s - 5 * 3600) < 5);
+      p.lastSeen = Date.now() - 48 * 3600e3; p.applyAway(); assert.strictEqual(s, 8 * 3600);
     },
     'reloading in a trial keeps your wounds'() {
       const p = start('giants'); p.S.hp = 12;
