@@ -156,7 +156,7 @@ for (const [k, [c, hi, lo]] of Object.entries(PLATE)) for (const down of [0, 1])
 }
 { const p = new Px(5, 14); p.rect(0, 0, 5, 14, OUT); p.rect(1, 1, 3, 12, '#3a261c'); p.rect(1, 1, 3, 1, '#2f1f17'); add('bar', p); }
 for (const k of ['red', 'gold', 'bronze', 'steel', 'blue', 'linen']) { const p = new Px(1, 12); for (let j = 0; j < 12; j++) p.set(0, j, RAMP[k][j === 0 ? 3 : j > 9 ? 1 : 2]); add('fill_' + k, p); }
-{ const p = new Px(270, 360); for (let y = 0; y < 360; y++) for (let x = 0; x < 270; x++) p.set(x, y, y % 24 === 23 ? '#38241a' : noise(x / 30, y / 2 + Math.floor(y / 24) * 40) > 0.68 ? '#55382a' : '#4c3226'); add('board', p); }
+{ const p = new Px(270, 380); for (let y = 0; y < 380; y++) for (let x = 0; x < 270; x++) p.set(x, y, y % 24 === 23 ? '#38241a' : noise(x / 30, y / 2 + Math.floor(y / 24) * 40) > 0.68 ? '#55382a' : '#4c3226'); add('board', p); }
 // an Ionic pillar: scrolls and a gold band on top, a rounded, stepped foot, a fluted shaft between
 const wide = (rows) => rows.map((r) => r.slice(0, 8) + r[7] + r[8] + r.slice(8));
 const CAP = wide(['OOOOOOOOOOOOOOOO', 'OLLLLLLLLLLLLMMO', 'OMMMMMMMMMMMDDDO', 'OOOOOOOOOOOOOOOO', 'OGGGGGGGGGGGGggO', 'OLLLLLLMMMMLLLLO', 'OLOOOOLMDLOOOODO', 'OLOLLOLMDLOLLODO', 'OLOLOOLMDLOLOODO', 'OMOMMMMLMMOMMMDO', 'ODMOOOOOOOOOODSO', '.OOOLLMMMDDSOOO.', '..OGGGGGGGGggO..', '..OOOOOOOOOOOO..']);
@@ -173,15 +173,18 @@ for (let y = 0; y < 340; y++) for (let i = 0; i < 14; i++) {
 add('p_shaft', shaft);
 
 // ---------- the arena, with 8 px to spare on every side for the shake ----------
-const PAD = 8, CX = 135 + PAD, CY = 160 + PAD, R = 136, GATES = [-90, -141, -39].map((d) => d * PI / 180);
-const bg = new Px(270 + PAD * 2, 297 + PAD * 2), torch = [];
+const PAD = 8, CX = 135 + PAD, CY = 135 + PAD, R = 136, RY = 111;
+// a spot on the oval wall and the way straight out of it
+const wall = (a) => { const nx = Math.cos(a) / R, ny = Math.sin(a) / RY, l = Math.hypot(nx, ny); return { x: Math.cos(a) * R, y: Math.sin(a) * RY, nx: nx / l, ny: ny / l }; };
+const GATES = [-90, -141, -39].map((d) => wall(d * PI / 180)), gateAt = (dx, dy) => (g) => (dx - g.x) * g.nx + (dy - g.y) * g.ny > -6 && Math.abs((dy - g.y) * g.nx - (dx - g.x) * g.ny);
+const bg = new Px(270 + PAD * 2, 247 + PAD * 2), torch = [];
 for (let y = 0; y < bg.h; y++) for (let x = 0; x < bg.w; x++) {
-  const dx = x - CX, dy = y - CY, d = Math.hypot(dx, dy), th = Math.atan2(dy, dx), a = th + PI, lit = -(dx + dy) / (d + 1);
-  const g = GATES.find((q) => d > R - 1 && Math.cos(th - q) > 0 && Math.abs(Math.sin(th - q) * d) < 19), off = g === undefined ? 0 : Math.sin(th - g) * d, along = g === undefined ? 0 : Math.cos(th - g) * d - R;
+  const dx = x - CX, dy = y - CY, f = Math.hypot(dx / R, dy / RY), far = f ? (f - 1) * f / Math.hypot(dx / R / R, dy / RY / RY) : -RY, d = far > -16 ? R + far : f * R, a = Math.atan2(dy / RY, dx / R) + PI, lit = -(dx + dy) / (d + 1);
+  const g = GATES.find((q) => { const o = gateAt(dx, dy)(q); return far > -1 && o !== false && o < 19; }), off = g ? (dy - g.y) * g.nx - (dx - g.x) * g.ny : 0, along = g ? (dx - g.x) * g.nx + (dy - g.y) * g.ny : 0;
   if (g !== undefined) {
     const e = Math.abs(off); bg.set(x, y, e > 18 || along < 0.6 ? OUT : e > 15 ? RAMP.gold[e > 17 ? 1 : 2] : along > 3 && along < 5 ? RAMP.steel[1] : RAMP.wood[Math.abs(Math.floor(off + 60) % 8) === 0 ? 0 : noise(off / 1.5 + 30, along / 8) > 0.55 ? 2 : 1]);
   } else if (d < R) {
-    const ring = Math.floor((d + 5) / 26), n = Math.max(1, ring * 7), w = (d + 5) - ring * 26, sec = a / (PI * 2) * n + ring * 0.37, u = (sec - Math.floor(sec)) * (PI * 2 * d / n), id = Math.floor(sec) % n;
+    const ring = Math.floor((f * R + 5) / 26), n = Math.max(1, ring * 7), w = (f * R + 5) - ring * 26, sec = a / (PI * 2) * n + ring * 0.37, u = (sec - Math.floor(sec)) * (PI * 2 * d / n), id = Math.floor(sec) % n;
     let v = 0.66 + (hash(id + ring * 31, ring) - 0.5) * 0.1 + (noise(x / 11, y / 11) - 0.5) * 0.12 + (noise(x / 48 + 9, y / 48) - 0.5) * 0.12;
     if (Math.abs(noise(x / 18 + id * 7, y / 18 + ring * 3) - 0.5) < 0.014) v -= 0.1;
     if (w < 1 || (ring && u < 1)) v -= 0.2;
@@ -196,11 +199,12 @@ for (let y = 0; y < bg.h; y++) for (let x = 0; x < bg.w; x++) {
 add('arena', bg);
 const fans = [];
 for (let row = 0; row < 7; row++) {
-  const d = R + 9 + row * 9, n = Math.floor(PI * 2 * d / 9);
-  for (let i = 0; i < n; i++) {
-    const a = (i + row * 0.5 + (rnd() - 0.5) * 0.3) / n * PI * 2, x = Math.round(CX + Math.cos(a) * d) - PAD, y = Math.round(CY + Math.sin(a) * d) - PAD;
-    if (x < -4 || x > 274 || y < -3 || y > 301 || GATES.some((g) => Math.cos(a - g) > 0 && Math.abs(Math.sin(a - g) * d) < 23) || rnd() < 0.05) continue;
-    fans.push([x, y, Math.floor(rnd() * LOOKS), Math.round(((a - PI / 2) / (PI * 2) + 1) * FAN_TURNS) % FAN_TURNS]);   // seats face the middle
+  const out = 9 + row * 9;
+  for (let a = row * 0.03; a < PI * 2 + row * 0.03;) {   // step 9 px along the row, whatever its curve
+    const step = 9 / Math.hypot((R + out) * Math.sin(a), (RY + out) * Math.cos(a)), q = wall(a + (rnd() - 0.5) * 0.3 * step), dx = q.x + q.nx * out, dy = q.y + q.ny * out, x = Math.round(CX + dx) - PAD, y = Math.round(CY + dy) - PAD;
+    a += step;
+    if (x < -4 || x > 274 || y < -3 || y > 251 || GATES.some((g) => { const o = gateAt(dx, dy)(g); return o !== false && o < 23; }) || rnd() < 0.05) continue;
+    fans.push([x, y, Math.floor(rnd() * LOOKS), Math.round(((Math.atan2(q.ny, q.nx) - PI / 2) / (PI * 2) + 1) * FAN_TURNS) % FAN_TURNS]);   // seats face the sand
   }
 }
 

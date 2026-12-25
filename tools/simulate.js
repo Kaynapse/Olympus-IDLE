@@ -275,16 +275,16 @@ function check() {
     },
     'everyone walks in through a gate, reaches the hero, and bosses use the top gate'() {
       const p = newGame(), S = p.S, A = CFG.arena; S.lv.hp = 300; S.hp = p.stat('hp'); p.attack = () => {};
-      for (let i = 0; i < 60; i++) { const e = p.spawnEnemy('walker'), a = Math.atan2(e.y - A.y, e.x - A.x) * 180 / Math.PI; assert(!p.inside(e) && A.gates.some((g) => Math.abs(g - a) < 5), 'came from ' + a); }
+      for (let i = 0; i < 60; i++) { const e = p.spawnEnemy('walker'), a = Math.atan2((e.y - A.y) / A.ry, (e.x - A.x) / A.r) * 180 / Math.PI; assert(!p.inside(e) && A.gates.some((g) => Math.abs(g - a) < 5), 'came from ' + a); }
       S.enemies = S.enemies.slice(0, 5);
-      const b = p.spawnEnemy('boss'); assert(b.x === A.x && b.y < A.y - A.r);
+      const b = p.spawnEnemy('boss'); assert(b.x === A.x && b.y < A.y - A.ry);
       for (let i = 0; i < 25 / DT; i++) p.moveEnemies(DT);
       for (const e of S.enemies) assert(p.inside(e) && Math.hypot(e.x - CFG.hero.x, e.y - CFG.hero.y) < 130, Math.round(e.x) + ',' + Math.round(e.y));
     },
     'nobody is shot, bitten or knocked outside the arena'() {
       const p = newGame(), S = p.S, A = CFG.arena, e = p.spawnEnemy('runner'); assert.strictEqual(p.closest(1e4), null);
       Object.assign(e, { x: 270, y: 60, kb: 5000 }); for (let i = 0; i < 40; i++) p.moveEnemies(DT);
-      assert(Math.hypot(e.x - A.x, e.y - A.y) <= A.r + e.r + 1);
+      assert(p.inside(e, e.r + 1));
     },
     'enemies do not stand inside each other'() {
       const p = newGame(), S = p.S; S.lv.hp = 300; S.hp = p.stat('hp');
@@ -295,7 +295,7 @@ function check() {
       assert(S.enemies.filter((e) => e.near).length >= 5, 'enough of them reach the hero');
     },
     'every Hydra head grows within reach of the bow'() {
-      for (const y of [80, 250, 440]) { const p = newGame(), S = p.S; S.stage = S.best = CFG.hydra.stage; const b = S.boss = p.spawnEnemy('boss'); Object.assign(b, { x: 270, y });
+      for (const y of [80, 200, 340]) { const p = newGame(), S = p.S; S.stage = S.best = CFG.hydra.stage; const b = S.boss = p.spawnEnemy('boss'); Object.assign(b, { x: 270, y });
         p.growHeads(b, 4); for (const h of S.enemies) if (h.type === 'head') assert(Math.hypot(h.x - CFG.hero.x, h.y - CFG.hero.y) - h.r <= CFG.weapons.bow.range); }
     },
     'every trial loss names a killer and a hint'() {
@@ -316,7 +316,7 @@ function check() {
       assert(S.boss);
     },
     'after a charge the boss goes back to where he dashed from'() {
-      for (const y of [120, 455]) {   // far away, and right next to the hero
+      for (const y of [120, 355]) {   // far away, and right next to the hero
         const p = newGame(), S = p.S; S.stage = 20; S.best = 30; S.lv.hp = 200; S.hp = p.stat('hp');
         const b = put(p, 'boss', 200, y); b.gates = [1]; p.hit(b, 1, 0); assert(b.immune);
         const full = S.hp; let n = 0; while (S.hp === full && n++ < 10 / DT) p.moveEnemies(DT);

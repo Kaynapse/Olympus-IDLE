@@ -4,10 +4,10 @@ Approved mockup: `docs/design/big-arena-look.html`.
 
 ## Screen, top to bottom
 - Stage number with its progress, and nothing else. Below it the crowd bar.
-- Round arena, full width. Three gates at the top, hero near the bottom, thin dashed range ring (200), red ring for close kills.
+- Wide, slightly oval arena, full width (494 px high). Three gates at the top, hero near the bottom, thin dashed range ring (200), red ring for close kills.
 - Red HP bar. Lost health stays pale for a moment.
 - Coins left, Glory right. Tabs and the menu button.
-- One list per tab, 5 rows visible, scrolls. Two marble pillars frame only this part.
+- One list per tab, 5 rows or more visible, scrolls. Two marble pillars frame only this part.
 
 ## Parts
 - `game.js` holds the rules. It talks to the picture only through hooks (`fxHit`, `fxKill`, `fxHurt`, `fxBuy`, `refresh`...). `NO_DRAW` has an empty version of each, used for time away and by the simulator.

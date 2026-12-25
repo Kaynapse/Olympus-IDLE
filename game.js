@@ -5,10 +5,10 @@ const CFG = {
   W: 540, H: 1170,                // view.js sets H to fit the screen
 
   // ===== THE ARENA =====
-  // A circle seen from above, in arena px. Enemies walk in through the gates (degrees, -90 = top); bosses always use the first.
+  // An oval seen from above, in arena px: r wide, ry high, both from the middle. Enemies walk in through the gates (degrees, -90 = top); bosses always use the first.
   // spread = how close two enemies may stand, in shares of their size; push = how firmly they step apart
   enemySpeed: 1,   // walking speed of every enemy and boss, everywhere (not their charges). 1.2 = 20% faster
-  arena: { x: 270, y: 320, r: 272, h: 594, gates: [-90, -141, -39], spread: 1.05, push: 7 },
+  arena: { x: 270, y: 270, r: 272, ry: 222, h: 494, gates: [-90, -141, -39], spread: 1.05, push: 7 },
 
   // ===== META: GLORY BUILDS ROME =====
   rome: {
@@ -77,9 +77,9 @@ const CFG = {
   warriors: {
     picks: [20, 60, 110, 160], perLevel: 0.6,
     k: {
-      net:    { name: 'NET FIGHTER',  short: 'NET',    does: 'Throws nets that\nslow 3 enemies',      up: 'Nets hit harder\nand last longer', x: 186, y: 496, every: 4,   dps: 0.06, slowS: 2.5, slowPer: 0.5, slow: 0.35 },
-      shield: { name: 'SHIELD MAN',   short: 'SHIELD', does: 'Blocks 20% damage\nand bashes enemies',      up: 'Blocks 5% more\nand bashes harder', x: 270, y: 452, every: 1.5, dps: 0.08, block: 0.2, blockPer: 0.05, range: 150 },
-      wolf:   { name: 'BEASTMASTER',  short: 'WOLF',   does: 'His wolf hunts\nenemies down',         up: 'The wolf bites\nmuch harder',      x: 354, y: 496, every: 1.3, dps: 0.15 },
+      net:    { name: 'NET FIGHTER',  short: 'NET',    does: 'Throws nets that\nslow 3 enemies',      up: 'Nets hit harder\nand last longer', x: 186, y: 396, every: 4,   dps: 0.06, slowS: 2.5, slowPer: 0.5, slow: 0.35 },
+      shield: { name: 'SHIELD MAN',   short: 'SHIELD', does: 'Blocks 20% damage\nand bashes enemies',      up: 'Blocks 5% more\nand bashes harder', x: 270, y: 352, every: 1.5, dps: 0.08, block: 0.2, blockPer: 0.05, range: 150 },
+      wolf:   { name: 'BEASTMASTER',  short: 'WOLF',   does: 'His wolf hunts\nenemies down',         up: 'The wolf bites\nmuch harder',      x: 354, y: 396, every: 1.3, dps: 0.15 },
     },
   },
 
@@ -99,7 +99,7 @@ const CFG = {
     onDeath: 0,
   },
 
-  hero: { x: 270, y: 526, r: 22 },
+  hero: { x: 270, y: 426, r: 22 },
 
   // ===== BOSS CHARGE =====
   // Each time its HP falls to one of the `at` shares, the boss can't be hurt: it flashes for `windup` s,
@@ -302,14 +302,14 @@ class Play extends Phaser.Scene {
     if (S.trial && S.stage >= this.rule().goal) return this.endTrial(true);
     if (S.stage === S.best && !S.trial) this.addGlory(this.isBossStage() ? R.glory.bossStep * S.stage / CFG.stage.bossEvery : R.glory.stage);
     if (this.isHydra()) {
-      this.cheer('slain', 'HYDRA SLAIN!', CFG.W / 2, 250, 40, '#c8e08a', 1800);
+      this.cheer('slain', 'HYDRA SLAIN!', CFG.W / 2, 200, 40, '#c8e08a', 1800);
       this.addGlory(CFG.hydra.glory);
     }
     S.stage++;
     S.kills = 0;
     S.best = Math.max(S.best, S.stage);
     this.enterStage();
-    if (!wasOpen && this.romeOpen()) this.cheer('god', 'ROME OPENS!', CFG.W / 2, 250, 40, '#f2d27a', 1800);
+    if (!wasOpen && this.romeOpen()) this.cheer('god', 'ROME OPENS!', CFG.W / 2, 200, 40, '#f2d27a', 1800);
   }
 
   // who landed the last hit, and an upgrade that answers it
@@ -365,9 +365,10 @@ class Play extends Phaser.Scene {
   // a place just outside a gate, a little to the left or right of its middle
   gateSpot(r, n = Math.floor(Math.random() * CFG.arena.gates.length)) {
     const A = CFG.arena, a = A.gates[n] * Math.PI / 180, side = n || r < 40 ? rnd(-14, 14) : 0;
-    return { x: A.x + Math.cos(a) * (A.r + r) - Math.sin(a) * side, y: A.y + Math.sin(a) * (A.r + r) + Math.cos(a) * side };
+    const nx = Math.cos(a) / A.r, ny = Math.sin(a) / A.ry, l = Math.hypot(nx, ny), ux = nx / l, uy = ny / l;   // straight out of the wall
+    return { x: A.x + Math.cos(a) * A.r + ux * r - uy * side, y: A.y + Math.sin(a) * A.ry + uy * r + ux * side };
   }
-  inside(e) { const A = CFG.arena; return Math.hypot(e.x - A.x, e.y - A.y) <= A.r; }
+  inside(e, more = 0) { const A = CFG.arena; return Math.hypot((e.x - A.x) / (A.r + more), (e.y - A.y) / (A.ry + more)) <= 1; }
 
   shieldUp(e, hits) { e.shield = e.shieldMax = hits; }
 
@@ -575,7 +576,7 @@ class Play extends Phaser.Scene {
       if (e.boss && this.isHydra()) this.growHeads(e, CFG.hydra.heads.at(-1 - e.gates.length));
       else {
         e.wind = CFG.boss.windup;
-        this.cheer('charge', 'CHARGE!', CFG.W / 2, 170, 40, '#f2d27a', 700);
+        this.cheer('charge', 'CHARGE!', CFG.W / 2, 150, 40, '#f2d27a', 700);
       }
       if (e.wind && e.boss) this.tip('charge', 'At some health marks the boss\ncan\'t be hurt until it has charged you.');
     }
@@ -638,9 +639,9 @@ class Play extends Phaser.Scene {
       S.roars++;
       if (!S.trial) this.addGlory(R.glory.roar);
       this.shake(0.8);
-      this.cheer('roar', 'THE CROWD ROARS!', CFG.W / 2, 250, 40, '#f2d27a', 1300);
+      this.cheer('roar', 'THE CROWD ROARS!', CFG.W / 2, 200, 40, '#f2d27a', 1300);
     } else if (up) {
-      this.cheer('tier', 'CROWD ' + H.tiers[tier - 1] + '!  GOLD x' + this.hypeMult(tier), CFG.W / 2, 130, 30, '#f2d27a', 800);
+      this.cheer('tier', 'CROWD ' + H.tiers[tier - 1] + '!  GOLD x' + this.hypeMult(tier), CFG.W / 2, 116, 30, '#f2d27a', 800);
     }
   }
 
@@ -702,7 +703,7 @@ class Play extends Phaser.Scene {
     this.tip('glory', 'New stages and crowd roars earn GLORY.\nIt unlocks buildings in Rome.');
     this.fxGlory(n);
     const now = BK.find((k) => S.glory >= this.gloryNeed(k) && !was.includes(k));
-    if (now && this.romeOpen()) this.cheer('unlock', R.b[now].name + (S.b[now] ? ': NEW TIER' : ' UNLOCKED'), CFG.W / 2, 330, 30, '#e89070', 1400);
+    if (now && this.romeOpen()) this.cheer('unlock', R.b[now].name + (S.b[now] ? ': NEW TIER' : ' UNLOCKED'), CFG.W / 2, 290, 30, '#e89070', 1400);
   }
 
   away(s) {
@@ -735,7 +736,7 @@ class Play extends Phaser.Scene {
     const S = this.S, { gold, stage, kills, best, deaths, lv } = S;
     S.main = { gold, stage, kills, best, deaths, lv };
     this.switchRun(k, { gold: 0, stage: 1, kills: 0, best: 1, deaths: 0, lv: Object.fromEntries(UP.map((u) => [u.k, 0])) });
-    this.cheer('trial', CFG.trials.t[k].name, CFG.W / 2, 250, 40, '#cbb0e8', 1500);
+    this.cheer('trial', CFG.trials.t[k].name, CFG.W / 2, 200, 40, '#cbb0e8', 1500);
   }
   endTrial(win, why) {
     const S = this.S, k = S.trial, t = CFG.trials.t[k], main = S.main, at = S.stage;

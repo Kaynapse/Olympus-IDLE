@@ -139,6 +139,7 @@ Measured before building, 9 runs: stage 200 at about 137 minutes, 58 deaths. Sta
 Pixel art, seen from above, shaded marble. Design: `docs/superpowers/specs/2026-12-25-new-look-design.md`.
 - Bow range 430 -> 200, so range can become an upgrade later. Enemies come from three gates.
 - Simulated: stage 200 in about 140 minutes with about 50 deaths, about the same as before.
+- Arena made 100 px less tall (a slight oval), so phones with browser bars show about 5 upgrades. The top gate is closer: about 135 minutes to stage 200, about 48 deaths.
 - `CFG.enemySpeed` (1) scales the walking speed of every enemy, for later features. Never use it to cancel the cost of the short range: that cost is intended.
 - The shorter range made Broken String, Giants Only and Glass Gladiator too hard, so their enemies got less HP (and less damage in Broken String).
 - Still open: Silent Crowd is easy, sound, real phone speed.

@@ -161,7 +161,7 @@ Object.assign(Play.prototype, {
 
   buildTop() {
     const g = this.add.container(0, 0).setDepth(10);
-    this.pic(g, 0, -640, 'board').setOrigin(0);   // the same wood as below
+    this.pic(g, 0, AY, 'board').setOrigin(0, 1);   // the same wood as below
     this.px(g, 0, AY - 2, W, 2, 0x2b1d1a);
     this.stageTxt = this.txt(g, W / 2, 17, '', 40, CREAM, 0.5);
     this.killTxt = this.txt(g, W - 12, 17, '', 30, '#d9c8a2', 1);
@@ -182,7 +182,7 @@ Object.assign(Play.prototype, {
       const steps = Math.round(TAU * r * 1.5), per = TAU * r / Math.round(TAU * r / (dash * 1.8));
       for (let i = 0; i < steps; i++) {
         const q = i / steps * TAU, x = Math.round(Math.cos(q) * r), y = Math.round(Math.sin(q) * r), on = (q * r + f / frames * per) % per < dash;
-        if (!on || Math.hypot(HC.x + x * 2 - A.x, HC.y + y * 2 - A.y) > A.r - 4) continue;
+        if (!on || !this.inside({ x: HC.x + x * 2, y: HC.y + y * 2 }, -4)) continue;
         c.fillStyle = color; c.fillRect(f * n + m + x, m + y, 1, 1);
       }
       t.add(f, 0, f * n, 0, n, n);
@@ -198,7 +198,7 @@ Object.assign(Play.prototype, {
     this.gCrowd = layer(); this.gRing = layer(); this.gNeck = layer(); this.gMen = layer(); this.gFx = layer();
     const A = CFG.arena;
     this.fans = ART.fans.map(([x, y, look, t]) => { const d = Math.hypot(A.x - x * 2, A.y - y * 2); return { img: this.pic(this.gCrowd, x * 2, y * 2, `fan${look}_${t}_0`), n: `fan${look}_${t}_`, x: x * 2, y: y * 2, ix: Math.round((A.x - x * 2) / d) * 2, iy: Math.round((A.y - y * 2) / d) * 2, a: Math.atan2(y * 2 - A.y, x * 2 - A.x), ph: rnd(0, 9), sp: rnd(1.5, 4), mood: Math.random(), pose: 0, up: 0 }; });
-    this.flags = [[76, 18, 'red'], [176, 6, 'blue'], [352, 6, 'gold'], [452, 18, 'red'], [20, 480, 'gold'], [506, 480, 'blue'], [70, 558, 'red'], [456, 558, 'gold']].map(([x, y, c], i) => ({ img: this.pic(this.gCrowd, x, y, `flag_${c}_0`), c, i }));
+    this.flags = [[76, 18, 'red'], [176, 6, 'blue'], [352, 6, 'gold'], [452, 18, 'red'], [12, 408, 'gold'], [514, 408, 'blue'], [70, 458, 'red'], [456, 458, 'gold']].map(([x, y, c], i) => ({ img: this.pic(this.gCrowd, x, y, `flag_${c}_0`), c, i }));
     this.rangeRing = this.ringPic('range', CFG.weapons.bow.range, 7, '#f4ecd4', 8).setAlpha(0.75);
     this.closeRing = this.ringPic('close', CFG.hype.closeZone, 4, '#c84c38', 1).setAlpha(0.8);
     this.gRing.add([this.closeRing, this.rangeRing]);
@@ -210,8 +210,8 @@ Object.assign(Play.prototype, {
     this.bitAt = 0;
 
     // coloured edges: red when hurt, gold when the crowd roars
-    const t = this.textures.createCanvas('edge', 135, 149), c = t.getContext(), B4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-    for (let y = 0; y < 149; y++) for (let x = 0; x < 135; x++) { const q = Math.max(0, 1 - Math.min(x, 134 - x, y, 148 - y) / 26) ** 1.6 * 16; if (q > B4[(y & 3) * 4 + (x & 3)] + 0.5) { c.fillStyle = '#ffffff'; c.fillRect(x, y, 1, 1); } }
+    const EH = Math.ceil(AH / 4), t = this.textures.createCanvas('edge', 135, EH), c = t.getContext(), B4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+    for (let y = 0; y < EH; y++) for (let x = 0; x < 135; x++) { const q = Math.max(0, 1 - Math.min(x, 134 - x, y, EH - 1 - y) / 26) ** 1.6 * 16; if (q > B4[(y & 3) * 4 + (x & 3)] + 0.5) { c.fillStyle = '#ffffff'; c.fillRect(x, y, 1, 1); } }
     t.refresh();
     this.edge = this.add.image(0, AY, 'edge').setOrigin(0).setScale(4).setDepth(6).setAlpha(0);
 
@@ -221,7 +221,7 @@ Object.assign(Play.prototype, {
     this.bossTxt = this.txt(o, W / 2, 17, 'BOSS', 30, CREAM, 0.5, 0.5, 4);
     this.bossBar.show(false); this.bossTxt.setVisible(false);
     this.nums = Array.from({ length: 22 }, () => this.txt(o, 0, 0, '', 20, CREAM, 0.5, 0.5, 4).setVisible(false)); this.numAt = 0;
-    this.bannerTxt = this.txt(o, W / 2, 200, '', 40, CREAM, 0.5, 0.5, 6).setAlpha(0);
+    this.bannerTxt = this.txt(o, W / 2, 160, '', 40, CREAM, 0.5, 0.5, 6).setAlpha(0);
     this.trialTxt = this.txt(o, W / 2, 62, '', 30, '#e8d4ff', 0.5, 0.5, 4);
     this.dbg = this.txt(o, 8, AH - 14, '', 20, '#e6d6ac', 0, 0.5, 4);
   },
@@ -302,7 +302,7 @@ Object.assign(Play.prototype, {
     r.icon.setScale(2.7, 1.1); this.tweens.add({ targets: r.icon, scaleX: 2, scaleY: 2, duration: 380, ease: 'Back.easeOut' });
     for (const x of [-22, 0, 22]) this.flip('dust', 5, r.L.c, r.icon.x + x, r.y + 56, 14);
     if (this.houseLook(r.k) !== was && n) this.flip('hit', 4, r.L.c, r.icon.x, r.y + 30, 12, 3);
-    if (R.b[r.k].prod && R.doubleAt.includes(this.S.b[r.k])) this.cheer('double', R.b[r.k].name + ' DOUBLED!', W / 2, 250, 40, GOLD, 1300);
+    if (R.b[r.k].prod && R.doubleAt.includes(this.S.b[r.k])) this.cheer('double', R.b[r.k].name + ' DOUBLED!', W / 2, 200, 40, GOLD, 1300);
     this.saveGame();
     this.refresh();
   },
@@ -434,7 +434,7 @@ Object.assign(Play.prototype, {
     const t = this.nums[this.numAt = (this.numAt + 1) % this.nums.length], dur = crit ? 800 : 550;
     this.tweens.killTweensOf(t);
     t.used = (t.used || 0) + 1;
-    t.setText(s).face(crit ? 30 : 20).setColor(color || (crit ? GOLD : CREAM)).setPosition(Math.round(clamp(x + rnd(-10, 10), 40, W - 40)), Math.round(Math.max(20, y))).setVisible(true).setAlpha(1).setScale(crit ? 0.5 : 1);
+    t.setText(s).face(crit ? 30 : 20).setColor(color || (crit ? GOLD : CREAM)).setPosition(Math.round(clamp(x + rnd(-10, 10), 40, W - 40)), Math.round(Math.max(50, y))).setVisible(true).setAlpha(1).setScale(crit ? 0.5 : 1);
     this.tweens.add({ targets: t, y: t.y - (crit ? 54 : 32), duration: dur, ease: 'Quad.easeOut' });
     this.tweens.add({ targets: t, alpha: 0, delay: dur * 0.55, duration: dur * 0.45, onComplete: () => t.setVisible(false) });
     if (crit) this.tweens.add({ targets: t, scale: 1, duration: 200, ease: 'Back.easeOut' });
@@ -557,7 +557,7 @@ Object.assign(Play.prototype, {
       r.cost.forEach((c, i) => {
         const q = locked ? null : costs[i]; c.s.setVisible(!!q); c.t.setVisible(!!q);
         if (!q) return;
-        const one = costs.length === 1, mid = r.btn.x + r.btn.w / 2, y = r.btn.y + 25 + (one ? 0 : i ? 13 : -11);
+        const one = costs.length === 1, mid = r.btn.x + r.btn.w / 2, y = r.btn.y + 25 + (one ? 0 : i ? 11 : -12);
         c.t.face(30).setText(fmt(q[1])).setColor(S.res[q[0]] >= q[1] ? (can ? INK : '#f4ecd4') : can ? INK : '#ffb8a0');
         c.s.setFrame('s_' + q[0]).setScale(2); c.s.x = Math.round(mid - (c.t.width + 24) / 2) + 10; c.t.x = c.s.x + 14;
         c.s.y0 = c.t.y0 = y; c.s.y = c.t.y = y + (r.btn.down ? 4 : 0);
@@ -654,7 +654,7 @@ Object.assign(Play.prototype, {
       const S = this.S;
       if (!S.trial) { S.hype = 100; S.roar = CFG.hype.roarTime; S.tier = this.hypeTier(); }   // no Glory, so reopening can't farm it
       this.shake(0.6);
-      this.cheer('roar', 'ROME WELCOMES YOU!', W / 2, 250, 40, GOLD, 1500);
+      this.cheer('roar', 'ROME WELCOMES YOU!', W / 2, 200, 40, GOLD, 1500);
       this.refresh();
     });
   },
@@ -666,7 +666,7 @@ Object.assign(Play.prototype, {
       const b = m.button(W / 2, top, 472, 112, 'cream', '', () => {
         S.team[k]++;
         m.close();
-        this.cheer('joined', a.short + (l ? ' LEVEL ' + (l + 1) + '!' : ' JOINS YOU!'), W / 2, 250, 40, LIME, 1300);
+        this.cheer('joined', a.short + (l ? ' LEVEL ' + (l + 1) + '!' : ' JOINS YOU!'), W / 2, 200, 40, LIME, 1300);
         this.party = 1.5;
         this.refresh(); this.saveGame();
       });
@@ -678,7 +678,7 @@ Object.assign(Play.prototype, {
   },
   // the fight stands still until you tap: a gift after a giant, or the break before a wave
   buildWait() {
-    const mk = (x, w, color, k) => { const b = this.button(this.over, x - w / 2, 286, w, k === 'wave' ? 130 : 100, color, '', 30, () => this.choose(k)); this.btns.push(b); return b; };
+    const mk = (x, w, color, k) => { const b = this.button(this.over, x - w / 2, 236, w, k === 'wave' ? 130 : 100, color, '', 30, () => this.choose(k)); this.btns.push(b); return b; };
     this.waitUi = { gold: mk(143, 230, 'gold', 'gold'), heal: mk(397, 230, 'green', 'heal'), wave: mk(270, 440, 'gold', 'wave') };
     this.waitWas = undefined;
     for (const b of Object.values(this.waitUi)) b.show(false);
@@ -725,7 +725,7 @@ Object.assign(Play.prototype, {
       x += s.ox; y += s.oy;
       const n = turn(s.k, a), last = s.k === 'hydra' ? STEP[Math.floor(s.ph) % 4] : e.strike > 0 || e.dash ? (s.k === 'head' ? 1 : 3) : s.k === 'head' ? (e.atk < 0.3 ? 1 : 0) : e.go ? STEP[Math.floor(s.ph) % 4] : 0;
       s.img.setFrame(`${s.k}_${n}_${last}`).setPosition(Math.round(x), Math.round(y)).setScale(2 * (1 + s.sq), 2 * (1 - s.sq * 0.7));
-      s.img.setVisible(Math.hypot(e.x - CFG.arena.x, e.y - CFG.arena.y) < CFG.arena.r + 34);
+      s.img.setVisible(this.inside(e, 34));
       const hot = winding && Math.sin(t * (soft ? 6 : 18)) > 0, white = e.flash > 0 && !soft;
       const mode = white ? 'w' : e.flash > 0 ? 'p' : hot || (s.k === 'head' && e.atk < 0.35) ? 'g' : e.slow > 0 ? 's' : '';
       if (mode !== s.mode) { s.mode = mode; s.img.setTintMode(white ? Phaser.TintModes.FILL : Phaser.TintModes.MULTIPLY).setTint({ w: 0xfff8e4, p: 0xffd0c0, g: 0xffd070, s: 0xb8dce0, '': 0xffffff }[mode]); }
