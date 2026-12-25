@@ -229,7 +229,7 @@ class Play extends Phaser.Scene {
       enemies: [], boss: null, bossT: 0, spawnT: 1,
       cd: 0,
       hype: 0, tier: 0, roar: 0, hypeIdle: 0, critT: 0, streak: 0, streakT: 0, trial: null, main: null, done: {}, tried: {}, team: { net: 0, shield: 0, wolf: 0 }, tips: {}, stats: false, hearts: 0, safeT: 0, wait: null, sent: 0, paid: 0, run: 0, owed: 0, autoT: 0, auto: {}, hypePulse: 0, tab: 'hero',
-      trauma: 0, shakeT: 0, stopUntil: 0, stopAt: 0, opt: { shake: 1, flash: 1, buzz: 1 },
+      trauma: 0, shakeT: 0, stopUntil: 0, stopAt: 0, opt: { shake: 1, flash: 1, buzz: 1, nums: 2 },
       dpsAcc: 0, dps: 0, dpsT: 0, uiT: 0,
     };
     const s = JUMP || loadSave(), S = this.S;
@@ -837,7 +837,7 @@ class Play extends Phaser.Scene {
       for (const e of near) {
         if (k === 'net') { e.slow = a.slowS + a.slowPer * (l - 1); }
         this.fxAlly(k, a, e);
-        this.hit(e, d, k === 'shield' ? 22 : 4, true, '#d8e0a0');
+        this.hit(e, d, k === 'shield' ? 22 : 4, true);
       }
     }
   }

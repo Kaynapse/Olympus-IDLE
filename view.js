@@ -228,7 +228,7 @@ Object.assign(Play.prototype, {
     this.bossBar = this.bar(o, 116, 4, 308, 28, 'bronze');
     this.bossTxt = this.txt(o, W / 2, 17, 'BOSS', 30, CREAM, 0.5, 0.5, 4);
     this.bossBar.show(false); this.bossTxt.setVisible(false);
-    this.nums = Array.from({ length: 22 }, () => this.txt(o, 0, 0, '', 20, CREAM, 0.5, 0.5, 4).setVisible(false)); this.numAt = 0;
+    this.nums = Array.from({ length: 30 }, () => this.txt(o, 0, 0, '', 20, CREAM, 0.5, 0.5, 4).setVisible(false));
     this.bannerTxt = this.txt(o, W / 2, 160, '', 40, CREAM, 0.5, 0.5, 6).setAlpha(0);
     this.trialTxt = this.txt(o, W / 2, 62, '', 30, '#e8d4ff', 0.5, 0.5, 4);
     this.dbg = this.txt(o, 8, AH - 14, '', 20, '#e6d6ac', 0, 0.5, 4);
@@ -430,23 +430,38 @@ Object.assign(Play.prototype, {
   },
   petals(n) { for (let i = 0; i < n; i++) this.bit(rnd(0, W), rnd(-60, 120), rnd(-30, 30), rnd(60, 150), rnd(1.2, 2.4), [0xac4430, 0xd06c4a, 0xece2c4, 0xf2d27a][i % 4], 4, 20); },
 
-  // quick hits on the same target add up in one number instead of stacking
+  // Damage: small and white, crits gold with a !, huge hits (bosses, or half the target's health) the biggest.
+  // Quick hits on the same target add up in one rising number instead of stacking. color marks hits soaked up by a shield and hits on the hero.
   dmgNumber(who, x, y, d, crit, color, pre = '') {
-    const n = who.num, now = performance.now();
-    if (!n || n.t.used !== n.used || now - n.at > 400) { const t = this.number(x, y, pre + fmt(d) + (crit ? '!' : ''), crit, color); who.num = { t, used: t.used, sum: d, crit, at: now }; return; }
-    n.sum += d;
-    if (crit && !n.crit) { n.crit = true; n.t.setColor(color || GOLD).face(30); }
-    n.t.setText(pre + fmt(n.sum) + (n.crit ? '!' : ''));
+    const show = this.S.opt.nums ?? 2, n = who.num;
+    if (!show || (show === 1 && (!crit || pre))) return;
+    const big = !pre && (who.boss || d >= who.maxHp / 2) ? 2 : crit ? 1 : 0, bang = crit && !pre;
+    if (big) color = GOLD;
+    if (!n || n.t.used !== n.used || n.t.age > 0.9) { const t = this.number(x, y, pre + fmt(d) + (bang ? '!' : ''), big, color); who.num = { t, used: t.used, sum: d, big, bang }; return; }
+    n.sum += d; n.bang = n.bang || bang;
+    n.t.setText(pre + fmt(n.sum) + (n.bang ? '!' : ''));
+    n.t.life = Math.max(n.t.life, Math.min(1.3, n.t.age + 0.4));
+    if (big > n.big) { n.big = big; this.numLook(n.t, big, color); }
+    if (crit) n.t.pop = 0;
   },
-  number(x, y, s, crit, color) {
-    const t = this.nums[this.numAt = (this.numAt + 1) % this.nums.length], dur = crit ? 800 : 550;
-    this.tweens.killTweensOf(t);
-    t.used = (t.used || 0) + 1;
-    t.setText(s).face(crit ? 30 : 20).setColor(color || (crit ? GOLD : CREAM)).setPosition(Math.round(clamp(x + rnd(-10, 10), 40, W - 40)), Math.round(Math.max(50, y))).setVisible(true).setAlpha(1).setScale(crit ? 0.5 : 1);
-    this.tweens.add({ targets: t, y: t.y - (crit ? 54 : 32), duration: dur, ease: 'Quad.easeOut' });
-    this.tweens.add({ targets: t, alpha: 0, delay: dur * 0.55, duration: dur * 0.45, onComplete: () => t.setVisible(false) });
-    if (crit) this.tweens.add({ targets: t, scale: 1, duration: 200, ease: 'Back.easeOut' });
+  numLook(t, big, color) { t.face([20, 30, 40][big]).setColor(color || (big ? GOLD : '#ffffff')).setStroke(INK, [4, 4, 8][big]); },
+  // words use this too; they always show. At most 25 at once: the oldest fades out early
+  number(x, y, s, big, color) {
+    const live = this.nums.filter((q) => q.visible && q.age < q.life - 0.12).sort((p, q) => q.age - p.age);
+    if (live.length >= 25) live[0].life = live[0].age + 0.12;
+    const t = this.nums.find((q) => !q.visible) || live[0];
+    this.numLook(t, big = +big, color);
+    t.used = (t.used || 0) + 1; t.age = 0; t.life = big ? 0.8 : 0.55; t.pop = big ? 0 : 1; t.rise = [32, 54, 62][big]; t.y0 = Math.round(Math.max(50, y));
+    t.setText(s).setPosition(Math.round(clamp(x + rnd(-10, 10), 40, W - 40)), t.y0).setVisible(true).setAlpha(1).setScale(big ? 0.5 : 1);
     return t;
+  },
+  drawNumbers(dt) {
+    for (const t of this.nums) if (t.visible) {
+      if ((t.age += dt) >= t.life) { t.setVisible(false); continue; }
+      t.pop = Math.min(1, t.pop + dt * 6);
+      const q = Math.min(1, t.age / 0.8);
+      t.setScale(t.pop < 1 ? Phaser.Math.Easing.Back.Out(t.pop) * 0.5 + 0.5 : 1).setAlpha(Math.min(1, (t.life - t.age) / 0.25)).y = t.y0 - Math.round(t.rise * q * (2 - q));
+    }
   },
   coin(x, y, amount, delay) {
     const run = this.S.run, main = !this.S.trial, c = this.pic(null, x, y + AY, 'coin_0').setDepth(20), a = rnd(0, TAU);
@@ -617,21 +632,22 @@ Object.assign(Play.prototype, {
   },
   openMenu() {
     if (this.paused) return;
-    const S = this.S, O = S.opt, m = this.modal(480, 630, 'MENU');
+    const S = this.S, O = S.opt, m = this.modal(480, 694, 'MENU');
     m.button(W / 2, 68, 420, 62, 'gold', 'Back to the game', () => { m.close(); this.saveGame(); });
-    const names = { shake: () => 'Shake: ' + (O.shake > 0.9 ? 'full' : O.shake ? 'low' : 'off'), flash: () => 'Flashes: ' + (O.flash ? 'full' : 'soft'), buzz: () => 'Vibration: ' + (O.buzz ? 'on' : 'off') };
+    const names = { shake: () => 'Shake: ' + (O.shake > 0.9 ? 'full' : O.shake ? 'low' : 'off'), flash: () => 'Flashes: ' + (O.flash ? 'full' : 'soft'), buzz: () => 'Vibration: ' + (O.buzz ? 'on' : 'off'), nums: () => 'Damage numbers: ' + ['off', 'crits only', 'all'][O.nums ?? 2] };
     const opt = (k, x, y, w, next) => { const b = m.button(x, y, w, 56, 'blue', names[k](), () => { O[k] = next(); b.set('blue', names[k]()); if (k === 'shake') this.shake(0.7); if (k === 'buzz') this.buzz(40); }); };
     opt('shake', 162, 146, 204, () => (O.shake > 0.9 ? 0.4 : O.shake ? 0 : 1)); opt('flash', 378, 146, 204, () => (O.flash ? 0 : 1));
     if (navigator.vibrate) opt('buzz', 162, 210, 204, () => (O.buzz ? 0 : 1));
     if (document.documentElement.requestFullscreen) m.button(378, 210, 204, 56, 'blue', 'Full screen', () => { m.close(); if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); });
-    m.text(W / 2, 296, 'Testing', 30, '#c9a88c');
+    opt('nums', W / 2, 274, 420, () => ((O.nums ?? 2) + 2) % 3);
+    m.text(W / 2, 360, 'Testing', 30, '#c9a88c');
     const stats = () => 'Stats: ' + (S.stats ? 'on' : 'off'), speed = () => 'Speed x' + SPEED;
-    const a = m.button(162, 318, 204, 56, 'brown', stats(), () => { S.stats = !S.stats; a.set('brown', stats()); }), b = m.button(378, 318, 204, 56, 'brown', speed(), () => { SPEED = SPEED < 3 ? 3 : SPEED < 10 ? 10 : 1; this.tweens.timeScale = SPEED; b.set('brown', speed()); });
-    m.button(W / 2, 384, 420, 56, 'brown', 'Jump to a stage', () => this.openJumps());
-    m.button(W / 2, 450, 420, 56, 'brown', 'Pretend I was away 8 hours', () => { m.close(); this.lastSeen = Date.now() - 28800e3; this.applyAway(); });
-    if (JUMP) return m.button(W / 2, 548, 420, 56, 'brown', 'Back to my save', () => { location.search = ''; });
+    const a = m.button(162, 382, 204, 56, 'brown', stats(), () => { S.stats = !S.stats; a.set('brown', stats()); }), b = m.button(378, 382, 204, 56, 'brown', speed(), () => { SPEED = SPEED < 3 ? 3 : SPEED < 10 ? 10 : 1; this.tweens.timeScale = SPEED; b.set('brown', speed()); });
+    m.button(W / 2, 448, 420, 56, 'brown', 'Jump to a stage', () => this.openJumps());
+    m.button(W / 2, 514, 420, 56, 'brown', 'Pretend I was away 8 hours', () => { m.close(); this.lastSeen = Date.now() - 28800e3; this.applyAway(); });
+    if (JUMP) return m.button(W / 2, 612, 420, 56, 'brown', 'Back to my save', () => { location.search = ''; });
     let armed = false;   // two taps, so a stray thumb can't erase progress
-    const e = m.button(W / 2, 548, 420, 56, 'red', 'Erase my save', () => {
+    const e = m.button(W / 2, 612, 420, 56, 'red', 'Erase my save', () => {
       if (armed) return wipe();
       armed = true; e.set('gold', 'Sure? Tap again to erase');
       this.time.delayedCall(2500, () => { armed = false; if (e.t.active) e.set('red', 'Erase my save'); });
@@ -873,6 +889,7 @@ Object.assign(Play.prototype, {
     this.drawMen(dt, rdt);
     this.drawCrowd(rdt);
     this.drawBars(rdt);
+    this.drawNumbers(rdt * SPEED);
     this.drawFx(rdt);
 
     S.dpsT += dt;
