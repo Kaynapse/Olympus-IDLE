@@ -207,12 +207,7 @@ const UP_BY = Object.fromEntries(UP.map((u) => [u.k, u]));
 
 // ---------- save ----------
 const KEY = 'odyssey-rome4';
-// ?jump=50 starts from a save my simulator had at that stage. It never touches your real save.
-const JUMPS = {
-  50: {gold: 3284, stage: 50, kills: 0, best: 50, deaths: 26, glory: 185, t: 1476, roars: 40, lv: {dmg: 39, spd: 37, critC: 22, critD: 36, hp: 39, regen: 23}, res: {grain: 564, stone: 225, den: 2582}, b: {farm: 16, quarry: 15, mint: 13, market: 12, baths: 10, barracks: 3, mars: 0, colosseum: 0, arch: 0}},
-  100: {gold: 777799, stage: 100, kills: 0, best: 100, deaths: 29, glory: 625, t: 2351, roars: 85, lv: {dmg: 73, spd: 71, critC: 44, critD: 70, hp: 73, regen: 45}, res: {grain: 178, stone: 779, den: 5538}, b: {farm: 20, quarry: 16, mint: 14, market: 14, baths: 12, barracks: 11, mars: 4, colosseum: 1, arch: 0}},
-  150: {gold: 18879830, stage: 150, kills: 0, best: 150, deaths: 33, glory: 1529, t: 3794, roars: 162, lv: {dmg: 111, spd: 108, critC: 67, critD: 107, hp: 111, regen: 68}, res: {grain: 231, stone: 148, den: 5584}, b: {farm: 23, quarry: 19, mint: 17, market: 17, baths: 16, barracks: 15, mars: 5, colosseum: 3, arch: 3}},
-};
+// ?jump=50 starts from a save the simulator had at that stage (jumps.js). It never touches your real save.
 const JUMP = JUMPS[QS.get('jump')];
 let wiped = !!JUMP;
 const loadSave = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };

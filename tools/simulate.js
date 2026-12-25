@@ -2,13 +2,14 @@
 //   node tools/simulate.js pace                    how long stage 200 takes, with trials
 //   node tools/simulate.js pace --no-trials        the same without trials
 //   node tools/simulate.js trials [name,name]      win rate per trial, by Rome strength and spending habit
+//   node tools/simulate.js jumps                   remakes jumps.js, the test saves behind the menu's "Jump to a stage"
 //   node tools/simulate.js check                   quick tests of the trial rules
 // Try a change without editing the game:  --set "C.stage.hpGrowth = 1.14"   (C is CFG)
 const fs = require('fs'), path = require('path');
 const args = process.argv.slice(2), mode = args[0];
 const opt = (name) => { const i = args.indexOf(name); return i < 0 ? undefined : args[i + 1]; };
-if (!['pace', 'trials', 'check'].includes(mode)) {
-  console.log('Usage: node tools/simulate.js pace [--no-trials] | trials [name,name] | check   [--set "C.stage.hpGrowth = 1.14"]');
+if (!['pace', 'trials', 'jumps', 'check'].includes(mode)) {
+  console.log('Usage: node tools/simulate.js pace [--no-trials] | trials [name,name] | jumps | check   [--set "C.stage.hpGrowth = 1.14"]');
   process.exit(1);
 }
 
@@ -16,7 +17,8 @@ if (!['pace', 'trials', 'check'].includes(mode)) {
 global.Phaser = { Scene: class {}, Game: class {}, Scale: {} };
 global.location = { search: '' };
 global.localStorage = { getItem: () => null, setItem() {} };
-(0, eval)(fs.readFileSync(path.join(__dirname, '..', 'game.js'), 'utf8') + ';Object.assign(globalThis, { Play, CFG, BK, UP_BY, NO_DRAW });');
+const JUMP_FILE = path.join(__dirname, '..', 'jumps.js');
+(0, eval)('var JUMPS = {};' + fs.readFileSync(path.join(__dirname, '..', 'game.js'), 'utf8') + ';Object.assign(globalThis, { Play, CFG, BK, UP_BY, NO_DRAW });');
 if (opt('--set')) new Function('C', opt('--set'))(CFG);
 
 Object.assign(Play.prototype, NO_DRAW);
@@ -76,7 +78,7 @@ function buildRome(p) {
 
 // Plays to stage 200: four 10-minute sessions a day, with 3, 3, 4 and 12 hours in between. A failed trial is retried 10 stages later.
 function playThrough(doTrials) {
-  const p = newGame(), S = p.S, log = [], rome = {}, trials = {}, retryAt = {};
+  const p = newGame(), S = p.S, log = [], rome = {}, saves = {}, trials = {}, retryAt = {};
   let trial = null, next = 10;
   const best = () => p.trueBest();
   for (let n = 1; best() <= 200 && S.t < 12 * 3600; n++) {
@@ -98,13 +100,17 @@ function playThrough(doTrials) {
       buildRome(p);
     }
     if (every(n, 600)) { const s = Math.min(CFG.save.offlineCapH, GAPS[Math.round(n * DT / 600) % 4]) * 3600; p.produce(s * CFG.save.offlineRate); p.pushAway(s); }
+    const snap = () => { const { kills, tips, stats, hype, hp, hearts, main, trial, auto, owed, opt, paid, tried, ...s } = p.saveData(); return JSON.parse(JSON.stringify({ ...s, stage: s.best, kills: 0, gold: Math.round(s.gold), glory: Math.round(s.glory), t: Math.round(s.t), res: Object.fromEntries(Object.entries(s.res).map(([k, v]) => [k, Math.floor(v)])) })); };
+    if (!S.trial && S.best % 10 === 0 && S.best <= 200) saves[S.best] = saves[S.best] || snap();
+    if (!S.trial && S.best > Math.max(...Object.values(CFG.trials.t).map((t) => t.at))) saves.open = saves.open || snap();
+    if (!S.trial && S.best >= 120 && Object.keys(CFG.trials.t).every((k) => p.won(k))) saves.won = saves.won || snap();
     while (best() >= next) {
       rome[next] = { ...S.b };
       log.push({ stage: next, minutes: Math.round(S.t / 60), deaths: (S.main || S).deaths, glory: Math.round(S.glory), roars: S.roars });
       next += 10;
     }
   }
-  return { log, rome, trials };
+  return { log, rome, trials, saves };
 }
 
 function tryTrial(name, rome, h) {
@@ -125,6 +131,10 @@ if (mode === 'pace') {
   const r = playThrough(!args.includes('--no-trials'));
   console.table(r.log);
   if (Object.keys(r.trials).length) console.log('Trials, by best stage at the time:', r.trials);
+} else if (mode === 'jumps') {
+  const { saves } = playThrough(false), out = { ...saves, won: playThrough(true).saves.won };
+  fs.writeFileSync(JUMP_FILE, '// Made by "node tools/simulate.js jumps". Test saves: one per 10 stages, open = every trial unlocked, won = every trial won.\nconst JUMPS = {\n' + Object.entries(out).map(([k, s]) => '  ' + k + ': ' + JSON.stringify(s)).join(',\n') + '\n};\n');
+  console.log('jumps: ' + Object.keys(out).join(', '));
 } else if (mode === 'check') {
   check();
 } else {

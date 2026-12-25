@@ -36,7 +36,8 @@ Object.assign(Play.prototype, {
     const b = { parent, x, y, w, h, color, cb, on: () => true, size, ...o, img: this.plate(parent, x, y, w, h, color) };
     b.t = this.txt(parent, x + w / 2, y + h / 2 - 2, label, size, INK, 0.5).setLineSpacing(-4);
     b.set = (color, label, ink = color === 'gold' || color === 'cream' || color === 'tan' ? INK : CREAM) => { b.color = color; b.t.setText(label).setColor(ink); b.draw(); return b; };
-    b.draw = () => { b.img.wear('b_' + b.color + (b.down ? '_d' : '')); b.t.y = b.y + b.h / 2 - 2 + (b.down ? 4 : 0); if (b.extra) for (const q of b.extra) q.y = q.y0 + (b.down ? 4 : 0); };
+    // the text is lifted a little: most cuts of the font sit low in their box
+    b.draw = () => { b.img.wear('b_' + b.color + (b.down ? '_d' : '')); b.t.y = b.y + b.h / 2 - (size === 40 ? 2 : 4) + (b.down ? 4 : 0); if (b.extra) for (const q of b.extra) q.y = q.y0 + (b.down ? 4 : 0); };
     b.press = (d) => { if (b.down !== d) { b.down = d; b.draw(); } };
     b.show = (v) => { b.hidden = !v; b.img.setVisible(v); b.t.setVisible(v); if (b.extra) for (const q of b.extra) q.setVisible(v); };
     b.set(color, label);
@@ -119,16 +120,15 @@ Object.assign(Play.prototype, {
       r.icon = this.pic(Rm.c, 40, y + 34, `h_${k}_0`); r.x0 = 40;
       r.name = this.txt(Rm.c, 80, y + 20, nice(R.b[k].name), 30, INK); r.lv = this.txt(Rm.c, 0, y + 21, '', 20, DIM); r.val = this.txt(Rm.c, 80, y + 47, '', 30, DIM);
       r.lv.x = 80 + r.name.width + 8;
-      r.btn = this.button(Rm.c, LIST_W - 126, y + 7, 118, 54, 'gold', '', 30, r.act, { list: Rm, row: r, hold: () => this.canBuild(k) });
+      r.btn = this.button(Rm.c, LIST_W - 110, y + 6, 102, 52, 'gold', '', 20, r.act, { list: Rm, row: r, hold: () => this.canBuild(k) });
       r.cost = [0, 1].map(() => ({ s: this.pic(Rm.c, 0, 0, 's_grain'), t: this.txt(Rm.c, 0, 0, '', 20, INK) }));
       r.btn.extra = r.cost.flatMap((c) => [c.s, c.t]);
     });
-    const T = list('trials', LIST_Y, Object.keys(CFG.trials.t).length, 112);
+    const T = list('trials', LIST_Y, Object.keys(CFG.trials.t).length);
     Object.entries(CFG.trials.t).forEach(([k, t], i) => {
       const r = row(T, i, k, () => this.tapTrial(k)), y = r.y;
-      r.name = this.txt(T.c, 14, y + 24, nice(t.name), 30, INK); r.val = this.txt(T.c, 14, y + 60, t.rule, 30, DIM); r.win = this.txt(T.c, 14, y + 84, t.win, 30, '#46582a');
-      r.lv = this.txt(T.c, LIST_W - 12, y + 84, '', 30, DIM, 1);
-      r.btn = this.button(T.c, LIST_W - 146, y + 5, 138, 44, 'gold', '', 30, r.act, { list: T, row: r });
+      r.name = this.txt(T.c, 14, y + 20, nice(t.name), 30, INK); r.val = this.txt(T.c, 14, y + 47, '', 30, DIM);
+      r.btn = this.button(T.c, LIST_W - 138, y + 7, 130, 54, 'gold', '', 30, r.act, { list: T, row: r });
     });
     this.thumb = this.px(null, 498, LIST_Y, 4, 40, 0xd9a63e).setDepth(3);
 
@@ -557,10 +557,10 @@ Object.assign(Play.prototype, {
       r.cost.forEach((c, i) => {
         const q = locked ? null : costs[i]; c.s.setVisible(!!q); c.t.setVisible(!!q);
         if (!q) return;
-        const one = costs.length === 1, mid = r.btn.x + r.btn.w / 2, y = r.btn.y + 25 + (one ? 0 : i ? 11 : -12);
-        c.t.face(30).setText(fmt(q[1])).setColor(S.res[q[0]] >= q[1] ? (can ? INK : '#f4ecd4') : can ? INK : '#ffb8a0');
+        const one = costs.length === 1, mid = r.btn.x + r.btn.w / 2, y = r.btn.y + 23 + (one ? 0 : i ? 11 : -10);
+        c.t.setText(fmt(q[1])).setColor(S.res[q[0]] >= q[1] ? (can ? INK : '#f4ecd4') : can ? INK : '#ffb8a0');
         c.s.setFrame('s_' + q[0]).setScale(2); c.s.x = Math.round(mid - (c.t.width + 24) / 2) + 10; c.t.x = c.s.x + 14;
-        c.s.y0 = c.t.y0 = y; c.s.y = c.t.y = y + (r.btn.down ? 4 : 0);
+        c.s.y0 = y; c.t.y0 = y - 4; for (const o of [c.s, c.t]) o.y = o.y0 + (r.btn.down ? 4 : 0);
       });
     }
   },
@@ -569,18 +569,29 @@ Object.assign(Play.prototype, {
     for (const r of this.lists.trials.rows) {
       const t = CFG.trials.t[r.k], won = this.won(r.k), here = S.trial === r.k, locked = this.trueBest() <= t.at, ready = !won && !locked && !S.trial, armed = this.armed === r.k;
       this.afford(r, ready || here);
-      r.lv.setText(!won && S.tried[r.k] ? 'best ' + S.tried[r.k] + '/' + t.goal : '');
-      r.btn.set(won ? 'green' : here ? 'red' : ready ? armed ? 'green' : 'gold' : 'grey', won ? 'WON' : armed ? 'SURE?' : here ? 'GIVE UP' : locked ? 'STAGE ' + t.at : ready ? 'START' : 'BUSY', ready && !armed ? INK : CREAM);
+      r.val.setText(locked ? 'Unlocks after stage ' + t.at : 'Unlocked at stage ' + t.at);
+      r.btn.set(won ? 'green' : here ? 'red' : ready ? 'gold' : 'grey', won ? 'WON' : armed ? 'SURE?' : here ? 'GIVE UP' : locked ? 'LOCKED' : ready ? 'START' : 'BUSY', ready ? INK : CREAM);
     }
   },
-  // two taps to start or leave
+  // starting asks in a window that explains the trial; giving up takes two taps
   tapTrial(k) {
     const S = this.S, t = CFG.trials.t[k], r = this.lists.trials.rows.find((x) => x.k === k);
     if (this.won(k)) return;
     if ((S.trial && S.trial !== k) || this.trueBest() <= t.at) return this.refuse(r, false);
+    if (!S.trial) return this.openTrial(k);
     if (this.armed !== k) { this.armed = k; this.time.delayedCall(2500, () => { if (this.armed === k) this.armed = null; this.refresh(); }); }
-    else { this.armed = null; if (S.trial) this.endTrial(false); else this.startTrial(k); }
+    else { this.armed = null; this.endTrial(false); }
     this.refresh();
+  },
+  openTrial(k) {
+    const S = this.S, t = CFG.trials.t[k], ban = (t.ban || []).map((u) => nice(UP_BY[u].name)).join(', '), lines = [
+      ['Rule', t.rule], ...(ban ? [['Sealed', ban]] : []), ['Goal', 'Beat stage ' + t.goal + (t.hearts ? ', three hearts' : ', one life')], ['Reward', t.win], ...(S.tried[k] ? [['Best try', 'Stage ' + S.tried[k]]] : [])];
+    const h = 76 + lines.length * 66 + 136, m = this.modal(500, h, t.name);
+    lines.forEach(([a, b], i) => { m.text(W / 2, 84 + i * 66, a, 30, '#c9a88c'); m.text(W / 2, 112 + i * 66, b, 30, a === 'Reward' ? LIME : CREAM); });
+    const y = 76 + lines.length * 66;
+    m.text(W / 2, y + 14, 'You start from zero. Your run waits.', 30, '#c9a88c');
+    m.button(148, y + 44, 216, 66, 'brown', 'Not now', () => m.close());
+    m.button(392, y + 44, 216, 66, 'gold', 'START', () => { m.close(); this.startTrial(k); this.refresh(); });
   },
 
   // ---------- windows ----------
@@ -598,7 +609,7 @@ Object.assign(Play.prototype, {
   },
   openMenu() {
     if (this.paused) return;
-    const S = this.S, O = S.opt, m = this.modal(480, 690, 'MENU');
+    const S = this.S, O = S.opt, m = this.modal(480, 630, 'MENU');
     m.button(W / 2, 68, 420, 62, 'gold', 'Back to the game', () => { m.close(); this.saveGame(); });
     const names = { shake: () => 'Shake: ' + (O.shake > 0.9 ? 'full' : O.shake ? 'low' : 'off'), flash: () => 'Flashes: ' + (O.flash ? 'full' : 'soft'), buzz: () => 'Vibration: ' + (O.buzz ? 'on' : 'off') };
     const opt = (k, x, y, w, next) => { const b = m.button(x, y, w, 56, 'blue', names[k](), () => { O[k] = next(); b.set('blue', names[k]()); if (k === 'shake') this.shake(0.7); if (k === 'buzz') this.buzz(40); }); };
@@ -608,16 +619,24 @@ Object.assign(Play.prototype, {
     m.text(W / 2, 296, 'Testing', 30, '#c9a88c');
     const stats = () => 'Stats: ' + (S.stats ? 'on' : 'off'), speed = () => 'Speed x' + SPEED;
     const a = m.button(162, 318, 204, 56, 'brown', stats(), () => { S.stats = !S.stats; a.set('brown', stats()); }), b = m.button(378, 318, 204, 56, 'brown', speed(), () => { SPEED = SPEED < 3 ? 3 : SPEED < 10 ? 10 : 1; this.tweens.timeScale = SPEED; b.set('brown', speed()); });
-    m.text(W / 2, 396, 'Try a later stage (your save is kept)', 30, CREAM);
-    Object.keys(JUMPS).forEach((n, i) => m.button(126 + i * 144, 412, 132, 56, 'brown', n, () => { location.search = '?jump=' + n; }));
-    m.button(W / 2, 482, 420, 56, 'brown', 'Pretend I was away 8 hours', () => { m.close(); this.lastSeen = Date.now() - 28800e3; this.applyAway(); });
-    if (JUMP) return m.button(W / 2, 604, 420, 56, 'brown', 'Back to my save', () => { location.search = ''; });
+    m.button(W / 2, 384, 420, 56, 'brown', 'Jump to a stage', () => this.openJumps());
+    m.button(W / 2, 450, 420, 56, 'brown', 'Pretend I was away 8 hours', () => { m.close(); this.lastSeen = Date.now() - 28800e3; this.applyAway(); });
+    if (JUMP) return m.button(W / 2, 548, 420, 56, 'brown', 'Back to my save', () => { location.search = ''; });
     let armed = false;   // two taps, so a stray thumb can't erase progress
-    const e = m.button(W / 2, 604, 420, 56, 'red', 'Erase my save', () => {
+    const e = m.button(W / 2, 548, 420, 56, 'red', 'Erase my save', () => {
       if (armed) return wipe();
       armed = true; e.set('gold', 'Sure? Tap again to erase');
       this.time.delayedCall(2500, () => { armed = false; if (e.t.active) e.set('red', 'Erase my save'); });
     });
+  },
+  // test saves; the real save is never touched
+  openJumps() {
+    const m = this.modal(500, 640, 'JUMP TO A STAGE'), go = (k) => () => { location.search = '?jump=' + k; };
+    m.text(W / 2, 74, 'Your own save is kept', 30, CREAM);
+    Object.keys(JUMPS).filter((k) => +k).forEach((k, i) => m.button(96 + (i % 4) * 116, 98 + Math.floor(i / 4) * 60, 108, 52, 'brown', k, go(k)));
+    m.button(W / 2, 410, 456, 56, 'blue', 'All trials unlocked (stage ' + JUMPS.open.stage + ')', go('open'));
+    m.button(W / 2, 474, 456, 56, 'blue', 'All trials won (stage ' + JUMPS.won.stage + ')', go('won'));
+    m.button(W / 2, 562, 456, 56, 'gold', 'Close', () => m.close());
   },
   showAway(s, push, gain) {
     const got = Object.keys(gain), full = s >= CFG.save.offlineCapH * 3600, n = this.affordable(), m = this.modal(500, 230 + got.length * 48 + (push ? 64 : 0), 'WHILE YOU WERE AWAY');
