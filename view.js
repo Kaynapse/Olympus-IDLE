@@ -375,9 +375,17 @@ Object.assign(Play.prototype, {
     if (crit && performance.now() - (this.starAt || 0) > 70) { this.starAt = performance.now(); this.flip('hit', 4, this.gFx, x, y, 22); this.spray(x, y, a, 0.7, 5, 230, [0xf2d27a, 0xfff6d8]); }
     else this.spray(x, y, a + Math.PI, 0.9, 2, 120, [0xece2c4, 0xd9c8a2]);
   },
+  // status is a small sign above the enemy; big words are for big hits and the crowd
+  fxSign(e, k) {
+    const s = this.men.get(e), now = performance.now(); if (!s || (k === 'hold' && now - (s.signAt || 0) < 350)) return;
+    s.signAt = now;
+    const p = this.spot(e), q = this.pic(this.gBars, p.x, p.y - e.r - 22, 'sign_' + k);
+    this.tweens.add({ targets: q, y: q.y - 14, duration: 500, ease: 'Quad.easeOut' });
+    this.tweens.add({ targets: q, alpha: 0, delay: 350, duration: 200, onComplete: () => q.destroy() });
+  },
   fxShield(e) {
     if (e.shield > 0) return this.spray(e.x, e.y, Math.atan2(HC.y - e.y, HC.x - e.x), 0.8, 2, 140, [0xecd8b4, 0xc09a68]);
-    this.number(e.x, e.y - e.r - 14, 'Broken', true, '#ecd8b4');
+    this.fxSign(e, 'crack');
     this.spray(e.x, e.y, 0, Math.PI, 14, 240, [0xecd8b4, 0xc09a68, 0x5c4028], 6);
   },
   fxKill(e) {

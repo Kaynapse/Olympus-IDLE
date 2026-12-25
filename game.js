@@ -569,7 +569,7 @@ class Play extends Phaser.Scene {
     }
     if (e.shield > 0 && !e.armor) {   // Shield Wall: counts hits
       e.shield = Math.max(0, e.shield - n);
-      if (e.shield) this.number(e.x, e.y - e.r, 'clank', false, '#e0c49a');
+      if (e.shield) this.fxSign(e, 'hold');
       this.fxShield(e);
       return;
     }
@@ -662,7 +662,7 @@ class Play extends Phaser.Scene {
     const S = this.S, H = CFG.hype, HC = CFG.hero, m = this.rule();
     if (m.drain) {
       const near = Math.hypot(e.x - HC.x, e.y - HC.y) - e.r <= H.closeZone;
-      if (near) this.cheer('close', 'THEY LOVE IT!', HC.x, HC.y - 95, 20, '#c8e08a', 300);
+      if (near) this.cheer('close', 'THEY LOVE IT!', CFG.W / 2, 84, 20, '#c8e08a', 300);
       return e.boss || this.addHype(near ? m.closeHype : m.farHype);   // a boss pays through its HP
     }
     S.streak++;
@@ -673,7 +673,7 @@ class Play extends Phaser.Scene {
     if (Math.hypot(e.x - HC.x, e.y - HC.y) - e.r <= H.closeZone) {
       this.addHype(H.close);
       this.tip('close', 'Kills close to you\nexcite the crowd even more.');
-      this.cheer('close', 'CLOSE CALL!', HC.x, HC.y - 95, 20, '#f08a68', 300);
+      this.cheer('close', 'CLOSE CALL!', CFG.W / 2, 84, 20, '#f08a68', 300);
     }
   }
 
@@ -881,4 +881,4 @@ const NO_DRAW = {
   fxShot(t, n, land) { land(); },
 };
 for (const f of ['refresh', 'banner', 'defeat', 'cheer', 'number', 'dmgNumber', 'tip', 'shake', 'hitStop', 'saveGame', 'showAway',
-  'fxHit', 'fxKill', 'fxHurt', 'fxDeath', 'fxBite', 'fxShield', 'fxPierce', 'fxAlly', 'fxGlory', 'fxBuy']) NO_DRAW[f] = () => {};
+  'fxHit', 'fxKill', 'fxHurt', 'fxDeath', 'fxBite', 'fxShield', 'fxSign', 'fxPierce', 'fxAlly', 'fxGlory', 'fxBuy']) NO_DRAW[f] = () => {};
