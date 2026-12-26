@@ -1,7 +1,7 @@
 // THE PICTURE. Draws what the rules in game.js do, and turns taps into purchases. Art comes from art.js (made by tools/bake-art.js).
 // One art pixel is two game px. The arena is drawn in arena px, the same the rules use; AY is where it starts on the screen.
 const W = CFG.W, HC = CFG.hero, AH = CFG.arena.h, AY = 78;
-const HP_Y = AY + AH, INFO_Y = HP_Y + 32, TAB_Y = INFO_Y + 38, LIST_Y = TAB_Y + 48, LIST_X = 26, LIST_W = 488, PITCH = 64, NAME_Y = 16, VAL_Y = 36, BOSS_H = 4, BUY_W = 170, BUY_H = 44, BUY_X = LIST_W - BUY_W - 6;   // every buy button has the same size
+const HP_Y = AY + AH, INFO_Y = HP_Y + 32, TAB_Y = INFO_Y + 38, LIST_Y = TAB_Y + 48, LIST_X = 26, LIST_W = 488, PITCH = 64, NAME_Y = 16, VAL_Y = 36, BOSS_H = 6, CROWD_Y = 36, CROWD_H = 40, BUY_W = 170, BUY_H = 44, BUY_X = LIST_W - BUY_W - 6;   // every buy button has the same size
 const INK = '#2b1d1a', CREAM = '#f4ecd4', GOLD = '#f2d27a', DIM = '#4e3426', MUTED = '#6a5442', LIME = '#c8e08a', ROSE = '#ffb09a';
 // THE TYPE SCALE. Every text on the panel, the top bars and the windows uses one of these: [share of the game's width, font].
 // The size snaps to a whole multiple of the font's native size, so every letter keeps its exact pixels. No outlines here: those are for words over the arena and labels on a moving bar.
@@ -207,21 +207,21 @@ Object.assign(Play.prototype, {
     this.pic(low[0], 0, AY, 'board').setOrigin(0, 1);   // the same wood as below
     this.px(low[0], 0, AY - 2, W, 2, 0x2b1d1a);
     this.stageTxt = this.txt(g, W / 2, 13, '', 'header', CREAM, 0.5);
-    this.killTxt = this.txt(g, W - 12, 13, '', 'rowText', '#d9c8a2', 1);
-    this.prog = this.bar(g, 150, 34, 240, 10, 'gold'); this.prog.ghost.setAlpha(0);
-    this.bossBar = this.bar(g, 4, 28, W - 8, 16, 'boss');   // on boss stages: his health instead of the kill line
-    this.bossTxt = this.txt(g, W / 2, 35, '', 'bar', '#ffffff', 0.5, 0.5, 2);
+    this.killTxt = this.txt(g, W - 12, 13, '', 'rowText', CREAM, 1);
+    this.prog = this.bar(g, 150, 25, 240, 10, 'gold'); this.prog.ghost.setAlpha(0);
+    this.bossBar = this.bar(g, 4, 24, W - 8, 16, 'boss');   // on boss stages: his health instead of the kill line
+    this.bossTxt = this.txt(g, W / 2, 31, '', 'bar', '#ffffff', 0.5, 0.5, 2);
     g.add(c);
     // the crowd bar: a marker per tier, the gold bonus at its end, a streak badge that only shows when it pays
-    const b = this.crowdBar = this.bar(c, 4, 44, W - 8, 32, 'bronze'); b.ghost.setAlpha(0);
-    c.addAt(this.px(null, 6, 46, W - 12, 28, 0x3c281c), c.getIndex(b.back) + 1);
-    this.shine = this.px(c, 6, 46, 32, 28, 0xfff6d8, 0.3).setVisible(false);
-    this.crowdGlow = this.px(c, 6, 46, W - 12, 28, 0xfff6d8, 0);
-    this.marks = CFG.hype.tiers.slice(0, -1).map((t) => { const x = 6 + Math.round((W - 12) * t / 200) * 2; return [this.px(c, x - 4, 46, 8, 28, 0x2b1d1a), this.px(c, x - 2, 46, 4, 28, 0xffffff)]; });
-    this.hypeTxt = this.txt(c, 16, 59, '', 'bar', CREAM, 0, 0.5, 2);
-    this.bonusTxt = this.txt(c, W - 14, 59, '', 'bar', GOLD, 1, 0.5, 2);
-    this.bonusPic = this.pic(c, 0, 60, 'coin_0');
-    this.badge = [this.plate(c, 288, 47, 94, 28, 'red'), this.txt(c, 335, 58, '', 'bar', CREAM, 0.5)];
+    const b = this.crowdBar = this.bar(c, 4, CROWD_Y, W - 8, CROWD_H, 'bronze'), y = CROWD_Y + 2, h = CROWD_H - 4, mid = CROWD_Y + CROWD_H / 2; b.ghost.setAlpha(0);
+    c.addAt(this.px(null, 6, y, W - 12, h, 0x3c281c), c.getIndex(b.back) + 1);
+    this.shine = this.px(c, 6, y, 32, h, 0xfff6d8, 0.3).setVisible(false);
+    this.crowdGlow = this.px(c, 6, y, W - 12, h, 0xfff6d8, 0);
+    this.marks = CFG.hype.tiers.slice(0, -1).map((t) => { const x = 6 + Math.round((W - 12) * t / 200) * 2; return [this.px(c, x - 4, y, 8, h, 0x2b1d1a), this.px(c, x - 2, y, 4, h, 0xffffff)]; });
+    this.hypeTxt = this.txt(c, 20, mid - 1, '', 'bar', CREAM, 0, 0.5, 2);
+    this.bonusTxt = this.txt(c, W - 20, mid - 1, '', 'bar', GOLD, 1, 0.5, 2);
+    this.bonusPic = this.pic(c, 0, mid, 'coin_0');
+    this.badge = [this.plate(c, 288, mid - 13, 94, 28, 'red'), this.txt(c, 335, mid - 2, '', 'bar', CREAM, 0.5)];
     this.tierWas = 0; this.tierFlash = 0;
   },
 
@@ -973,10 +973,10 @@ Object.assign(Play.prototype, {
     this.hypeTxt.setText(losing ? 'LOSING THEM! ' + Math.ceil(S.hype) : roar ? 'ROAR!   SPEED x' + H.roarSpeed : 'CROWD ' + Math.floor(S.hype));
     if (S.tier > this.tierWas) this.tierFlash = 1;
     this.tierWas = S.tier; this.tierFlash = Math.max(0, this.tierFlash - rdt * 2.5);
-    this.crowdGlow.setAlpha(Math.max(this.tierFlash * (S.opt.flash ? 0.8 : 0.3), S.hypePulse * 0.3)).setScale(Math.max(2, (W - 12) * (this.tierFlash > 0 ? 1 : S.hype / 100)), 28);
+    this.crowdGlow.setAlpha(Math.max(this.tierFlash * (S.opt.flash ? 0.8 : 0.3), S.hypePulse * 0.3)).setScale(Math.max(2, (W - 12) * (this.tierFlash > 0 ? 1 : S.hype / 100)), CROWD_H - 4);
     this.marks.forEach((m, i) => { for (const q of m) q.setVisible(!roar && !losing); m[1].setTint(S.tier > i ? 0xfff0c0 : 0x8a6a44); });
     this.bonusTxt.setText('x' + this.hypeMult(S.tier).toFixed(1)).setScale(1 + Math.max(this.tierFlash * 0.3, S.hypePulse * 0.1));
-    this.bonusPic.x = W - 28 - Math.ceil(this.bonusTxt.displayWidth / 2) * 2;
+    this.bonusPic.x = W - 36 - Math.ceil(this.bonusTxt.displayWidth / 2) * 2;
     const streak = S.streak >= H.streakMin && !roar && !losing;
     for (const q of this.badge) q.setVisible(streak);
     if (streak) this.badge[1].setText('Streak ' + S.streak);
