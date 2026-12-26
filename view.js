@@ -144,6 +144,7 @@ Object.assign(Play.prototype, {
     // the header hides rows that scroll up
     const g = this.head = this.add.container(0, 0).setDepth(10);
     this.headBoard = this.pic(g, 0, HP_Y, 'board').setOrigin(0);
+    this.gFly = this.add.container(0, 0); g.add(this.gFly); this.air = 0;   // rewards in flight: over the arena, but under every bar, tab and number of the panel
     this.resLine = this.add.container(0, LIST_Y - 2); g.add(this.resLine);
     this.resTxt = Object.keys(RES).map((k, i) => { const x = LIST_X + 4 + i * 166; return { k, x: x + 10, sign: this.pic(this.resLine, x + 10, 12, 's_' + k), t: this.txt(this.resLine, x + 26, 12, '', 30, CREAM), rate: this.txt(this.resLine, 0, 14, '', 20, '#e8dcbc') }; });
     this.pillars = [0, W - 20].map((x) => {
@@ -448,13 +449,13 @@ Object.assign(Play.prototype, {
   },
   fxGlory(n) {
     // rises where the last enemy fell, then flies to the counter like gold does
+    const pop = () => { this.tweens.killTweensOf(this.gloryTxt); this.gloryTxt.setScale(1.3); this.tweens.add({ targets: this.gloryTxt, scale: 1, duration: 300, ease: 'Back.easeOut' }); };
+    if (this.air > 6) return pop();
+    this.air++;
     const k = this.lastKill || HC, up = (this.gloryUp = ((this.gloryUp || 0) + 1) % 3) * 30, x = clamp(k.x, 130, W - 130), y = AY + clamp(k.y - 20, 160, AH - 60) - up;
-    const c = this.add.container(x, y).setDepth(20);
+    const c = this.add.container(x, y); this.gFly.add(c);
     this.txt(c, 12, 0, '+' + fmt(+n.toFixed(1)), 30, '#f0a080', 0.5, 0.5, 6); this.pic(c, -30, 0, 's_laurel');
-    this.tweens.chain({ targets: c, tweens: [{ y: y - 26, duration: 450, ease: 'Quad.easeOut' }, { x: this.gloryPic.x + 30, y: this.gloryPic.y, delay: 250, duration: 450, ease: 'Cubic.easeIn', onComplete: () => {
-      c.destroy(); this.tweens.killTweensOf(this.gloryTxt);
-      this.gloryTxt.setScale(1.3); this.tweens.add({ targets: this.gloryTxt, scale: 1, duration: 300, ease: 'Back.easeOut' });
-    } }] });
+    this.tweens.chain({ targets: c, tweens: [{ y: y - 26, duration: 200, ease: 'Quad.easeOut' }, { x: this.gloryPic.x + 30, y: this.gloryPic.y, duration: 380, ease: 'Cubic.easeIn', onComplete: () => { c.destroy(); this.air--; pop(); } }] });
   },
   petals(n) { for (let i = 0; i < n; i++) this.bit(rnd(0, W), rnd(-60, 120), rnd(-30, 30), rnd(60, 150), rnd(1.2, 2.4), [0xac4430, 0xd06c4a, 0xece2c4, 0xf2d27a][i % 4], 4, 20); },
 
@@ -496,12 +497,14 @@ Object.assign(Play.prototype, {
     }
   },
   coin(x, y, amount, delay) {
-    const run = this.S.run, main = !this.S.trial, c = this.pic(null, x, y + AY, 'coin_0').setDepth(20), a = rnd(0, TAU);
+    if (this.air >= 6) { this.S.gold += amount; this.coinPop = 1; this.stale = true; return; }   // enough in the air: the rest just counts
+    this.air++;
+    const run = this.S.run, main = !this.S.trial, c = this.pic(this.gFly, x, y + AY, 'coin_0'), a = rnd(0, TAU);
     this.anims2.push({ img: c, name: 'coin', n: 4, fps: 14, t: rnd(0, 1), loop: true });
     this.tweens.chain({ targets: c, tweens: [
-      { x: x + Math.cos(a) * 18, y: y + AY + Math.sin(a) * 12 - 10, delay, duration: 130, ease: 'Quad.easeOut' },
-      { x: this.coinPic.x, y: this.coinPic.y, duration: 380, ease: 'Cubic.easeIn', onComplete: () => {
-        c.destroy();
+      { x: x + Math.cos(a) * 18, y: y + AY + Math.sin(a) * 12 - 10, delay: delay / 2, duration: 110, ease: 'Quad.easeOut' },
+      { x: this.coinPic.x, y: this.coinPic.y, duration: 340, ease: 'Cubic.easeIn', onComplete: () => {
+        c.destroy(); this.air--;
         if (run !== this.S.run) { if (main) (this.S.main || this.S).gold += amount; return; }   // the run changed while it flew: main gold is kept, trial gold is not
         this.S.gold += amount;
         this.coinPop = 1;
@@ -743,17 +746,17 @@ Object.assign(Play.prototype, {
   },
   // The loot is already saved. This only shows it landing, then the crowd greets you with a free ROAR.
   payout(gain, from) {
-    const keys = Object.keys(gain), N = 12;
+    const keys = Object.keys(gain), N = 6, WAVE = 600;   // one resource after the other
     this.calm = this.clock + 4.5;   // a waiting warrior lets the welcome finish first
     for (const k of keys) this.flying[k] = gain[k];
     this.redraw();
     keys.forEach((k, i) => {
       const t = this.resTxt.find((x) => x.k === k);
       for (let j = 0; j < N; j++) {
-        const c = this.pic(null, W / 2, from[k], 's_' + k).setDepth(43);
+        const c = this.pic(this.gFly, W / 2, from[k], 's_' + k).setScale(0);
         this.tweens.chain({ targets: c, tweens: [
-          { x: W / 2 + rnd(-190, 190), y: from[k] + rnd(-70, 70), duration: 280, ease: 'Quad.easeOut' },
-          { x: t.x, y: LIST_Y + 10, delay: i * 350 + j * 45, duration: 380, ease: 'Cubic.easeIn', onComplete: () => {
+          { x: W / 2 + rnd(-190, 190), y: from[k] + rnd(-70, 70), scale: 2, delay: i * WAVE, duration: 150, ease: 'Quad.easeOut' },
+          { x: t.x, y: LIST_Y + 10, delay: j * 20, duration: 320, ease: 'Cubic.easeIn', onComplete: () => {
             c.destroy();
             this.flying[k] -= gain[k] / N;
             this.refresh();
@@ -761,7 +764,7 @@ Object.assign(Play.prototype, {
           } }] });
       }
     });
-    this.time.delayedCall(280 + (keys.length - 1) * 350 + N * 45 + 400, () => {
+    this.time.delayedCall((keys.length - 1) * WAVE + 700, () => {
       for (const k of keys) this.flying[k] = 0;
       const S = this.S;
       if (!S.trial) { S.hype = 100; S.roar = CFG.hype.roarTime; S.tier = this.hypeTier(); }   // no Glory, so reopening can't farm it
