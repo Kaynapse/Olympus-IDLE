@@ -113,8 +113,8 @@ Object.assign(Play.prototype, {
     const H = list('hero', LIST_Y, UP.length);
     UP.forEach((u, i) => {
       const r = row(H, i, u.k, () => this.tapBuy(r)), y = r.y;
-      r.icon = this.pic(H.c, 34, y + 23, `i_${u.k}_0`); r.x0 = 34;
-      r.lv = this.txt(H.c, 34, y + 56, '', 30, INK, 0.5);
+      r.icon = this.pic(H.c, 34, y + 26, `i_${u.k}_0`); r.x0 = 34;
+      r.lv = this.txt(H.c, 34, y + 55, '', 20, INK, 0.5);
       r.name = this.txt(H.c, 76, y + 20, nice(u.name), 40, INK); r.val = this.txt(H.c, 76, y + 48, '', 30, DIM);
       r.btn = this.button(H.c, LIST_W - 126, y + 7, 118, 54, 'gold', '', 30, r.act, { list: H, row: r, hold: () => this.canBuy(u.k) });
       this.costs(r, H.c, 1);
@@ -652,7 +652,7 @@ Object.assign(Play.prototype, {
       r.gift.setVisible(!locked);
       r.sign.setVisible(won || locked).setFrame(won ? 's_laurel' : 's_lock');
       r.btn.show(!won && !locked);
-      for (const q of [r.bg, r.name, r.val, r.gift]) q.setAlpha(won || locked ? 0.65 : 1);
+      for (const q of [r.bg, r.gift]) q.setAlpha(won || locked ? 0.7 : 1);   // dimmed, but the words stay readable
       r.btn.set(here ? 'red' : ready ? 'gold' : 'grey', armed ? 'SURE?' : here ? 'GIVE UP' : ready ? 'START' : 'BUSY', ready ? INK : CREAM);
     }
   },
