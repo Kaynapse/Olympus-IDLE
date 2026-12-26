@@ -522,9 +522,9 @@ Object.assign(Play.prototype, {
   banner(s, color, size, hold) {
     const t = this.bannerTxt;
     this.tweens.killTweensOf(t);
-    t.setText(s).setColor(color).face(size).setAlpha(1).setScale(0.3);
+    t.setText(s).setColor(color).face(size).setStroke(INK, size > 40 ? 12 : 6).setAlpha(1).setScale(0.3);
     this.tweens.add({ targets: t, scale: 1, duration: 260, ease: 'Back.easeOut' });
-    this.tweens.add({ targets: t, alpha: 0, delay: 260 + hold, duration: 300 });
+    this.tweens.add({ targets: t, alpha: 0, delay: 260 + hold, duration: 200 });
   },
   // a short note at the top of the arena, clear of the fight, gone after 2.5 s
   defeat(title, why) {

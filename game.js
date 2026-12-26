@@ -342,7 +342,7 @@ class Play extends Phaser.Scene {
     if (SWARM) return this.fillSwarm();
     if (this.isBossStage()) {
       if (S.bossT <= 0 || S.enemies.some((e) => !e.dead)) return;   // he waits until the last of the previous stage is dead
-      if (S.bossT === CFG.stage.bossDelay) this.banner(this.isHydra() ? 'THE HYDRA' : 'BOSS INCOMING', '#f08a68', 50, 1100);
+      if (S.bossT === CFG.stage.bossDelay) this.banner(this.isHydra() ? 'THE HYDRA' : 'BOSS INCOMING', '#ff5a3c', 50, 1040);
       if ((S.bossT -= dt) <= 0) S.boss = this.spawnEnemy('boss');
       return;
     }
