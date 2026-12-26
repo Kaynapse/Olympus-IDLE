@@ -19,22 +19,9 @@ const ARENA = { 20: [1, 'j10'], 30: [1, 'j15'], 40: [2, 'j10'], 50: [2, 'j15'] }
 // native = the size where one pixel of the letter is one game pixel, read from the font files (capitals are then exactly 10, 15 and 20 px tall)
 const FACE = { j10: ['Jersey 10', 56 / 3], j15: ['Jersey 15', 27], j20: ['Jersey 20', 34], small: ['m6x11', 16, 1] };   // the last number: extra space between letters, one pixel of the font
 const FONT = (k) => { const [q, f] = TYPE[k] || ARENA[k], [name, native, gap] = FACE[f], n = TYPE[k] ? Math.max(1, Math.round(W * q / native)) : q; return { fontFamily: `"${name}", "Courier New", monospace`, fontSize: n * native + 'px', letterSpacing: n * (gap || 0) }; };
-// Browsers always soften text. This makes every pixel fully letter, fully outline or fully empty, and keeps the text on whole pixels
+// Text that always sits on whole pixels
 class HardText extends Phaser.GameObjects.Text {
   updateDisplayOrigin() { this._displayOriginX = Math.round(this.originX * this.width); this._displayOriginY = Math.round(this.originY * this.height) - (this.style?.fontFamily.includes('m6x11') ? 2 : 0); return this; }   // m6x11 sits 2 px high in its box
-  updateText() {
-    super.updateText();
-    const c = this.canvas, img = this.context.getImageData(0, 0, c.width, c.height), d = img.data, rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-    const a = rgb(this.style.color), b = this.style.strokeThickness ? rgb(this.style.stroke) : a, far = (i, q) => Math.abs(d[i] - q[0]) + Math.abs(d[i + 1] - q[1]) + Math.abs(d[i + 2] - q[2]);
-    for (let i = 0; i < d.length; i += 4) {
-      if (d[i + 3] < 180) {   // 180 gives exactly the pixels of the font, for light and dark text; lower and light letters grow together
-        d[i + 3] = 0; continue; }
-      const q = far(i, a) <= far(i, b) * 0.43 ? a : b; d[i] = q[0]; d[i + 1] = q[1]; d[i + 2] = q[2]; d[i + 3] = 255;
-    }
-    this.context.putImageData(img, 0, 0);
-    const src = this.frame.source; if (this.renderer?.gl) src.glTexture = this.renderer.canvasToTexture(c, src.glTexture, true);
-    return this;
-  }
 }
 const LOOK = { walker: 'foe', runner: 'run', brute: 'giant', head: 'head' };
 const roman = (n) => [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']].reduce((s, [v, c]) => { while (n >= v) { s += c; n -= v; } return s; }, '');
