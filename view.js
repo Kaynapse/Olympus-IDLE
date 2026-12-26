@@ -1,7 +1,7 @@
 // THE PICTURE. Draws what the rules in game.js do, and turns taps into purchases. Art comes from art.js (made by tools/bake-art.js).
 // One art pixel is two game px. The arena is drawn in arena px, the same the rules use; AY is where it starts on the screen.
 const W = CFG.W, HC = CFG.hero, AH = CFG.arena.h, AY = 78;
-const HP_Y = AY + AH, INFO_Y = HP_Y + 32, TAB_Y = INFO_Y + 38, LIST_Y = TAB_Y + 48, LIST_X = 44, LIST_W = 452, PITCH = 76;
+const HP_Y = AY + AH, INFO_Y = HP_Y + 32, TAB_Y = INFO_Y + 38, LIST_Y = TAB_Y + 48, LIST_X = 26, LIST_W = 488, PITCH = 76;
 const INK = '#2b1d1a', CREAM = '#f4ecd4', GOLD = '#f2d27a', DIM = '#4e3426', LIME = '#c8e08a', ROSE = '#ffb09a';
 // one cut of the font per size, so every letter is built from the same 2 px squares as the art. Only 20, 30, 40 and 50 exist
 const FONT = (n) => `"Jersey ${n / 2}", "Courier New", monospace`;
@@ -113,19 +113,19 @@ Object.assign(Play.prototype, {
     const H = list('hero', LIST_Y, UP.length);
     UP.forEach((u, i) => {
       const r = row(H, i, u.k, () => this.tapBuy(r)), y = r.y;
-      r.icon = this.pic(H.c, 32, y + 26, `i_${u.k}_0`); r.x0 = 32;
-      r.lv = this.txt(H.c, 32, y + 55, '', 20, INK, 0.5);
-      r.name = this.txt(H.c, 66, y + 20, nice(u.name), 30, INK); r.val = this.txt(H.c, 66, y + 47, '', 30, DIM);
-      r.btn = this.button(H.c, LIST_W - 118, y + 7, 110, 54, 'gold', '', 30, r.act, { list: H, row: r, hold: () => this.canBuy(u.k) });
+      r.icon = this.pic(H.c, 34, y + 25, `i_${u.k}_0`); r.x0 = 34;
+      r.lv = this.txt(H.c, 34, y + 55, '', 30, INK, 0.5);
+      r.name = this.txt(H.c, 76, y + 20, nice(u.name), 40, INK); r.val = this.txt(H.c, 76, y + 48, '', 30, DIM);
+      r.btn = this.button(H.c, LIST_W - 126, y + 7, 118, 54, 'gold', '', 30, r.act, { list: H, row: r, hold: () => this.canBuy(u.k) });
       this.costs(r, H.c, 1);
-      r.auto = this.button(H.c, LIST_W - 162, y + 14, 38, 42, 'gold', 'A', 30, () => this.switchAuto(u.k), { list: H });
+      r.auto = this.button(H.c, LIST_W - 172, y + 14, 38, 42, 'gold', 'A', 30, () => this.switchAuto(u.k), { list: H });
       r.auto.show(false);
     });
     const Rm = list('rome', LIST_Y + 30, BK.length);
     BK.forEach((k, i) => {
       const r = row(Rm, i, k, () => this.tapBuild(r)), y = r.y;
       r.icon = this.pic(Rm.c, 40, y + 34, `h_${k}_0`); r.x0 = 40;
-      r.name = this.txt(Rm.c, 80, y + 20, nice(R.b[k].name), 30, INK); r.lv = this.txt(Rm.c, 0, y + 21, '', 20, DIM); r.val = this.txt(Rm.c, 80, y + 47, '', 30, DIM);
+      r.name = this.txt(Rm.c, 80, y + 20, nice(R.b[k].name), 40, INK); r.lv = this.txt(Rm.c, 0, y + 21, '', 30, DIM); r.val = this.txt(Rm.c, 80, y + 48, '', 30, DIM);
       r.lv.x = 80 + r.name.width + 8;
       r.btn = this.button(Rm.c, LIST_W - 110, y + 6, 102, 52, 'gold', '', 20, r.act, { list: Rm, row: r, hold: () => this.canBuild(k) });
       r.cost = [0, 1].map(() => ({ s: this.pic(Rm.c, 0, 0, 's_grain'), t: this.txt(Rm.c, 0, 0, '', 20, INK) }));
@@ -134,35 +134,35 @@ Object.assign(Play.prototype, {
     const T = list('trials', LIST_Y, Object.keys(CFG.trials.t).length);
     Object.entries(CFG.trials.t).forEach(([k, t], i) => {
       const r = row(T, i, k, () => this.tapTrial(k)), y = r.y;
-      r.name = this.txt(T.c, 14, y + 20, nice(t.name), 30, INK); r.val = this.txt(T.c, 14, y + 47, '', 30, DIM);
+      r.name = this.txt(T.c, 14, y + 20, nice(t.name), 40, INK); r.val = this.txt(T.c, 14, y + 48, '', 30, DIM);
       r.btn = this.button(T.c, LIST_W - 138, y + 7, 130, 54, 'gold', '', 30, r.act, { list: T, row: r });
     });
-    this.thumb = this.px(null, 498, LIST_Y, 4, 40, 0xd9a63e).setDepth(3);
+    this.thumb = this.px(null, LIST_X + LIST_W + 1, LIST_Y, 4, 40, 0xd9a63e).setDepth(3);
 
     // the header hides rows that scroll up
     const g = this.head = this.add.container(0, 0).setDepth(10);
     this.headBoard = this.pic(g, 0, HP_Y, 'board').setOrigin(0);
     this.resLine = this.add.container(0, LIST_Y - 2); g.add(this.resLine);
-    this.resTxt = Object.keys(RES).map((k, i) => { const x = LIST_X + 4 + i * 154; return { k, x: x + 10, sign: this.pic(this.resLine, x + 10, 12, 's_' + k), t: this.txt(this.resLine, x + 26, 12, '', 30, CREAM), rate: this.txt(this.resLine, 0, 14, '', 20, '#e8dcbc') }; });
-    this.pillars = [0, W - 36].map((x) => {
-      this.px(g, x ? x - 6 : x + 32, HP_Y + 30, 10, 700, 0x1a0e08, 0.3);
+    this.resTxt = Object.keys(RES).map((k, i) => { const x = LIST_X + 4 + i * 166; return { k, x: x + 10, sign: this.pic(this.resLine, x + 10, 12, 's_' + k), t: this.txt(this.resLine, x + 26, 12, '', 30, CREAM), rate: this.txt(this.resLine, 0, 14, '', 20, '#e8dcbc') }; });
+    this.pillars = [0, W - 20].map((x) => {
+      this.px(g, x ? x - 6 : x + 18, HP_Y + 30, 8, 700, 0x1a0e08, 0.3);
       this.pic(g, x, HP_Y + 56, 'p_shaft').setOrigin(0); this.pic(g, x, HP_Y + 30, 'p_cap').setOrigin(0);
       return { foot: this.pic(g, x, 0, 'p_foot').setOrigin(0) };
     });
     this.hpBar = this.bar(g, 0, HP_Y, W, 30, 'red');
     this.hpTxt = this.txt(g, W / 2, HP_Y + 14, '', 30, CREAM, 0.5, 0.5, 4);
     this.heartPics = [0, 1, 2].map((i) => this.pic(g, W / 2 + (i - 1) * 34, HP_Y + 15, 's_heart').setVisible(false));
-    this.coinPic = this.pic(g, 60, INFO_Y + 18, 's_coin');
-    this.goldTxt = this.txt(g, 82, INFO_Y + 18, '', 40, GOLD);
-    this.gloryTxt = this.txt(g, 494, INFO_Y + 18, '', 30, '#f0a080', 1);
+    this.coinPic = this.pic(g, LIST_X + 14, INFO_Y + 18, 's_coin');
+    this.goldTxt = this.txt(g, LIST_X + 36, INFO_Y + 18, '', 40, GOLD);
+    this.gloryTxt = this.txt(g, LIST_X + LIST_W - 2, INFO_Y + 18, '', 30, '#f0a080', 1);
     this.gloryPic = this.pic(g, 0, INFO_Y + 17, 's_laurel');
     this.tabs = ['hero', 'rome', 'trials'].map((k, i) => {
-      const b = this.button(g, LIST_X + i * 134, TAB_Y, 128, 44, 'brown', '', 30, () => this.openTab(k));
-      b.dot = this.pic(g, b.x + 115, TAB_Y + 14, 's_coin', 2).setVisible(false);
+      const b = this.button(g, LIST_X + i * 146, TAB_Y, 140, 44, 'brown', '', 30, () => this.openTab(k));
+      b.dot = this.pic(g, b.x + 127, TAB_Y + 14, 's_coin', 2).setVisible(false);
       b.lock = this.pic(g, b.x + 24, TAB_Y + 19, 's_lock').setVisible(false);
       return Object.assign(b, { k });
     });
-    const m = this.menuBtn = this.button(g, LIST_X + 402, TAB_Y, 50, 44, 'brown', '', 30, () => this.openMenu());
+    const m = this.menuBtn = this.button(g, LIST_X + 438, TAB_Y, 50, 44, 'brown', '', 30, () => this.openMenu());
     m.extra = [10, 18, 26].map((d) => { const q = this.px(g, m.x + 14, TAB_Y + d, 22, 4, 0xf4ecd4); q.y0 = q.y; return q; });
   },
 
@@ -564,7 +564,7 @@ Object.assign(Play.prototype, {
     this.trialTxt.setText(S.trial ? nice(m.name) + '\nbeat stage ' + m.goal + (m.hearts ? ', three hearts' : ', one life') : '');
     this.goldTxt.setText(fmt(S.gold));
     this.gloryTxt.setText('GLORY ' + fmt(Math.floor(S.glory)));
-    this.gloryPic.x = 494 - this.gloryTxt.width - 18;
+    this.gloryPic.x = LIST_X + LIST_W - 2 - this.gloryTxt.width - 18;
     if (auto.length) this.tip('autoA', 'A buys for you. Gold is on, tap it to switch it off.');
     if (UP.some((u) => this.canBuy(u.k))) this.tip('buy', 'Tap an upgrade to buy it.\nHold it to keep buying.');
     const anyBuy = UP.some((u) => this.canBuy(u.k)), anyBuild = BK.some((k) => this.canBuild(k)), anyTrial = !S.trial && Object.entries(CFG.trials.t).some(([k, t]) => !this.won(k) && this.trueBest() > t.at);
@@ -607,7 +607,7 @@ Object.assign(Play.prototype, {
       const u = UP_BY[r.k], l = S.lv[r.k], cm = this.metaMul(r.k), cur = u.val(l) * cm, next = u.val(l + 1) * cm, maxed = next === cur, ok = this.canBuy(r.k), a = auto.includes(r.k);
       this.afford(r, ok);
       r.lv.setText('Lv ' + l);
-      this.fit(r.val, maxed ? u.show(cur) : u.show(cur) + ' > ' + u.show(next), a ? 220 : 262);
+      this.fit(r.val, maxed ? u.show(cur) : u.show(cur) + ' > ' + u.show(next), a ? LIST_W - 256 : LIST_W - 210);
       if (this.banned(r.k)) r.btn.set('grey', this.shopClosed() ? 'CLOSED' : 'SEALED', '#ffd0b0');
       else r.btn.set(ok ? 'gold' : 'grey', maxed ? 'MAX' : '', ok ? INK : '#e4d6b4');
       this.price(r, maxed || this.banned(r.k) ? [] : [['coin', fmt(this.cost(r.k)), ok ? INK : '#e4d6b4']]);
@@ -967,7 +967,7 @@ Object.assign(Play.prototype, {
     this.bossWas = b;
     // counters
     this.coinPop = Math.max(0, (this.coinPop || 0) - rdt * 7); this.goldRed = Math.max(0, (this.goldRed || 0) - rdt); this.resRed = Math.max(0, (this.resRed || 0) - rdt);
-    this.goldTxt.setScale(1 + this.coinPop * 0.14).setColor(this.goldRed > 0 ? '#ff8a70' : GOLD).x = 82 + (this.goldRed > 0 ? Math.round(Math.sin(this.clock * 60) * 3) : 0);
+    this.goldTxt.setScale(1 + this.coinPop * 0.14).setColor(this.goldRed > 0 ? '#ff8a70' : GOLD).x = LIST_X + 36 + (this.goldRed > 0 ? Math.round(Math.sin(this.clock * 60) * 3) : 0);
     this.coinPic.setScale(2 + this.coinPop * 0.7);
     this.resLine.x = this.resRed > 0 ? Math.round(Math.sin(this.clock * 60) * 3) : 0;
   },

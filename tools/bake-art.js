@@ -172,14 +172,13 @@ for (const k of ['red', 'gold', 'bronze', 'steel', 'blue', 'linen']) { const p =
 { const p = new Px(1, 12); p.rect(0, 0, 1, 12, '#5e221a'); add('fill_lost', p); }
 { const p = new Px(270, 380); for (let y = 0; y < 380; y++) for (let x = 0; x < 270; x++) p.set(x, y, y % 24 === 23 ? '#38241a' : noise(x / 30, y / 2 + Math.floor(y / 24) * 40) > 0.68 ? '#55382a' : '#4c3226'); add('board', p); }
 // an Ionic pillar: scrolls and a gold band on top, a rounded, stepped foot, a fluted shaft between
-const wide = (rows) => rows.map((r) => r.slice(0, 8) + r[7] + r[8] + r.slice(8));
-const CAP = wide(['OOOOOOOOOOOOOOOO', 'OLLLLLLLLLLLLMMO', 'OMMMMMMMMMMMDDDO', 'OOOOOOOOOOOOOOOO', 'OGGGGGGGGGGGGggO', 'OLLLLLLMMMMLLLLO', 'OLOOOOLMDLOOOODO', 'OLOLLOLMDLOLLODO', 'OLOLOOLMDLOLOODO', 'OMOMMMMLMMOMMMDO', 'ODMOOOOOOOOOODSO', '.OOOLLMMMDDSOOO.', '..OGGGGGGGGggO..', '..OOOOOOOOOOOO..']);
-const FOOT = wide(['..OOOOOOOOOOOO..', '..OLLMMMMMDDSO..', '.OOOOOOOOOOOOOO.', '.OLLLLMMMMMDDSO.', '.OMMMMMMDDDDSSO.', '..OSSSSSSSSSSO..', '.OLLLMMMMMMDDSO.', 'OLLLLLMMMMMMDDSO', 'OMMMMMMMDDDDSSSO', 'OOOOOOOOOOOOOOOO', 'OLLLLLLLMMMMMDDO', 'OMMMMMMMMMMDDDSO', 'ODDDDDDDDDSSSSSO', 'OOOOOOOOOOOOOOOO']);
+const CAP = ['OOOOOOOOOO', 'OLLLLLLMMO', 'OMMMMMMDDO', 'OOOOOOOOOO', 'OGGGGGGGgO', 'OLLLMMLLLO', 'OLOOMDOODO', 'OLOLMDOLDO', 'OMOMLMOMDO', 'ODMOOOODSO', '.OLLMMDSO.', '..OGGGgO..', '..OOOOOO..', '..OMDDSO..'];
+const FOOT = ['..OOOOOO..', '..OLMDSO..', '.OOOOOOOO.', '.OLLMMDSO.', '.OMMMDDSO.', '..OSSSSO..', '.OLLMMDSO.', 'OLLLMMMDSO', 'OMMMMDDSSO', 'OOOOOOOOOO', 'OLLLLMMMDO', 'OMMMMMDDSO', 'ODDDDDSSSO', 'OOOOOOOOOO'];
 const STONE = { O: OUT, L: '#ece2c4', M: '#cbb78e', D: '#a9916b', S: '#78614a', G: '#e0b450', g: '#a06e22' };
-const cap = new Px(18, 14), foot = new Px(18, 14), shaft = new Px(18, 340); cap.map(CAP, 0, 0, STONE); foot.map(FOOT, 0, 0, STONE); add('p_cap', cap); add('p_foot', foot);
-const flutes = [OUT, '#cbb78e', '#f0e6c8', '#a08860', '#e4d6b0', '#d3c199', '#8a7250', '#cbb78e', '#bda77e', '#7e6850', '#a48c66', '#6a543e', '#7e6850', OUT];
-for (let y = 0; y < 340; y++) for (let i = 0; i < 14; i++) {
-  const x = 2 + i; shaft.set(x, y, flutes[i]); if (!i || i === 13) continue;
+const cap = new Px(10, 14), foot = new Px(10, 14), shaft = new Px(10, 340); cap.map(CAP, 0, 0, STONE); foot.map(FOOT, 0, 0, STONE); add('p_cap', cap); add('p_foot', foot);
+const flutes = [OUT, '#d8c8a0', '#f0e6c8', '#a08860', '#d3c199', '#8a7250', '#6a543e', OUT];
+for (let y = 0; y < 340; y++) for (let i = 0; i < 8; i++) {
+  const x = 1 + i; shaft.set(x, y, flutes[i]); if (!i || i === 7) continue;
   if (y < 3) shaft.dark(x, y, 0.62); else if (y < 7 || (y < 9 && (x + y) & 1)) shaft.dark(x, y, 0.8);
   if (y % 56 === 55) shaft.dark(x, y, 0.6);
   if (Math.abs(noise(x / 9 + 3, y / 13) - 0.5) < 0.014) shaft.dark(x, y, 0.8); else if (y > 9 && noise(x / 3, y / 5) > 0.74) shaft.dark(x, y, 0.92);
