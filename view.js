@@ -1,10 +1,21 @@
 // THE PICTURE. Draws what the rules in game.js do, and turns taps into purchases. Art comes from art.js (made by tools/bake-art.js).
 // One art pixel is two game px. The arena is drawn in arena px, the same the rules use; AY is where it starts on the screen.
 const W = CFG.W, HC = CFG.hero, AH = CFG.arena.h, AY = 78;
-const HP_Y = AY + AH, INFO_Y = HP_Y + 32, TAB_Y = INFO_Y + 38, LIST_Y = TAB_Y + 48, LIST_X = 26, LIST_W = 488, PITCH = 72, BOSS_H = 38, BUY_W = 170, BUY_H = 52, BUY_X = LIST_W - BUY_W - 6;   // every buy button has the same size
-const INK = '#2b1d1a', CREAM = '#f4ecd4', GOLD = '#f2d27a', DIM = '#4e3426', LIME = '#c8e08a', ROSE = '#ffb09a';
-// one cut of the font per size, so every letter is built from the same 2 px squares as the art. Only 20, 30, 40 and 50 exist
-const FONT = (n) => `"Jersey ${n / 2}", "Courier New", monospace`;
+const HP_Y = AY + AH, INFO_Y = HP_Y + 32, TAB_Y = INFO_Y + 38, LIST_Y = TAB_Y + 48, LIST_X = 26, LIST_W = 488, PITCH = 64, NAME_Y = 16, VAL_Y = 36, BOSS_H = 4, BUY_W = 170, BUY_H = 44, BUY_X = LIST_W - BUY_W - 6;   // every buy button has the same size
+const INK = '#2b1d1a', CREAM = '#f4ecd4', GOLD = '#f2d27a', DIM = '#4e3426', MUTED = '#6a5442', LIME = '#c8e08a', ROSE = '#ffb09a';
+// THE TYPE SCALE. Every text on the panel, the top bars and the windows uses one of these: [share of the game's width, cut of the font].
+// The cut sets the weight: 15 is bold, 20 is regular. No outlines here, those are for words over the arena and labels on a moving bar.
+const TYPE = {
+  currency: [0.06, 15],    // gold, glory
+  header:   [0.04, 15],    // STAGE N, window titles
+  rowTitle: [0.04, 20],
+  tab:      [0.037, 20],   // 20 px: this cut is sharpest there
+  buy:      [0.037, 20],   // every button
+  rowText:  [0.034, 20],   // stat lines, rewards, levels
+  bar:      [0.032, 20],   // labels on the boss, crowd and health bars
+};
+// words over the arena use plain sizes instead: 20, 30, 40 or 50, each with its own cut, so they match the 2 px squares of the art
+const FONT = (k) => { const [n, cut] = TYPE[k] ? [Math.round(W * TYPE[k][0]), TYPE[k][1]] : [k, k / 2]; return { fontFamily: `"Jersey ${cut}", "Courier New", monospace`, fontSize: n + 'px' }; };
 const LOOK = { walker: 'foe', runner: 'run', brute: 'giant', head: 'head' };
 const roman = (n) => [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']].reduce((s, [v, c]) => { while (n >= v) { s += c; n -= v; } return s; }, '');
 // normal capitals in lists: this font's capital K looks like an H
@@ -24,13 +35,11 @@ Object.assign(Play.prototype, {
   pic(parent, x, y, frame, scale = 2) { const i = this.add.image(x, y, 'art', frame).setScale(scale); parent?.add(i); return i; },
   px(parent, x, y, w, h, color, alpha = 1) { const i = this.add.image(x, y, 'art', 'px').setOrigin(0).setScale(w, h).setTint(color).setAlpha(alpha); parent?.add(i); return i; },
   txt(parent, x, y, s, size, color, ox = 0, oy = 0.5, line = 0) {
-    const t = this.add.text(x, y, s, { fontFamily: FONT(size), fontSize: size + 'px', color, stroke: INK, strokeThickness: line, align: ox === 0.5 ? 'center' : ox ? 'right' : 'left' }).setOrigin(ox, oy);
-    t.face = (n) => { if (t.style.fontSize !== n + 'px') t.setFont({ fontFamily: FONT(n), fontSize: n + 'px' }); return t; };
+    const t = this.add.text(x, y, s, { ...FONT(size), color, stroke: INK, strokeThickness: line, align: ox === 0.5 ? 'center' : ox ? 'right' : 'left' }).setOrigin(ox, oy);
+    t.face = (k) => { if (size !== k) t.setFont(FONT(size = k)); return t; };
     parent?.add(t);
     return t;
   },
-  // a row's title: the same size as the line below it, a little bolder
-  title(parent, x, y, s) { return this.txt(parent, x, y, s, 30, INK).setShadow(1, 0, INK, 0, false, true); },
   plate(parent, x, y, w, h, color) {
     const n = this.add.nineslice(x, y, 'art', 'b_' + color, w / 2, h / 2, 3, 3, 3, 5).setOrigin(0).setScale(2);
     n.look = 'b_' + color;
@@ -115,29 +124,30 @@ Object.assign(Play.prototype, {
     const H = list('hero', LIST_Y, UP.length);
     UP.forEach((u, i) => {
       const r = row(H, i, u.k, () => this.tapBuy(r)), y = r.y;
-      r.icon = this.pic(H.c, 34, y + 24, `i_${u.k}_0`); r.x0 = 34;
-      r.lv = this.txt(H.c, 34, y + 52, '', 20, INK, 0.5);
-      r.name = this.title(H.c, 68, y + 19, nice(u.name)); r.val = this.txt(H.c, 68, y + 44, '', 30, DIM);
-      r.btn = this.button(H.c, BUY_X, y + 6, BUY_W, BUY_H, 'gold', '', 30, r.act, { list: H, row: r, hold: () => this.canBuy(u.k) });
+      const [, , , ih, , it] = ART.map[`i_${u.k}_0`];
+      r.icon = this.pic(H.c, 34, y + 63 - (it + ih) * 2, `i_${u.k}_0`); r.x0 = 34;   // every picture stands on the same line, right above the level
+      r.lv = this.txt(H.c, 34, y + 45, '', 'rowText', MUTED, 0.5);
+      r.name = this.txt(H.c, 68, y + NAME_Y, nice(u.name), 'rowTitle', INK); r.val = this.txt(H.c, 68, y + VAL_Y, '', 'rowText', MUTED);
+      r.btn = this.button(H.c, BUY_X, y + 6, BUY_W, BUY_H, 'gold', '', 'buy', r.act, { list: H, row: r, hold: () => this.canBuy(u.k) });
       this.costs(r, H.c, 1);
-      r.auto = this.button(H.c, BUY_X - 44, y + 11, 38, 42, 'gold', 'A', 30, () => this.switchAuto(u.k), { list: H });
+      r.auto = this.button(H.c, BUY_X - 44, y + 10, 38, 36, 'gold', 'A', 'buy', () => this.switchAuto(u.k), { list: H });
       r.auto.show(false);
     });
     const Rm = list('rome', LIST_Y + 30, BK.length);
     BK.forEach((k, i) => {
       const r = row(Rm, i, k, () => this.tapBuild(r)), y = r.y;
-      r.icon = this.pic(Rm.c, 36, y + 32, `h_${k}_0`); r.x0 = 36;
-      r.name = this.title(Rm.c, 72, y + 19, nice(R.b[k].name)); r.lv = this.txt(Rm.c, 0, y + 20, '', 20, DIM); r.val = this.txt(Rm.c, 72, y + 44, '', 30, DIM);
+      r.icon = this.pic(Rm.c, 36, y + 24, `h_${k}_0`); r.x0 = 36;
+      r.name = this.txt(Rm.c, 72, y + NAME_Y, nice(R.b[k].name), 'rowTitle', INK); r.lv = this.txt(Rm.c, 0, y + NAME_Y, '', 'rowText', MUTED); r.val = this.txt(Rm.c, 72, y + VAL_Y, '', 'rowText', MUTED);
       r.lv.x = 72 + r.name.width + 8;
-      r.btn = this.button(Rm.c, BUY_X, y + 6, BUY_W, BUY_H, 'gold', '', 30, r.act, { list: Rm, row: r, hold: () => this.canBuild(k) });
+      r.btn = this.button(Rm.c, BUY_X, y + 6, BUY_W, BUY_H, 'gold', '', 'buy', r.act, { list: Rm, row: r, hold: () => this.canBuild(k) });
       this.costs(r, Rm.c, 2);
     });
     const T = list('trials', LIST_Y, Object.keys(CFG.trials.t).length);
     Object.entries(CFG.trials.t).forEach(([k, t], i) => {
       const r = row(T, i, k, () => this.tapTrial(r.k)), y = r.y;   // which trial a row shows can change, see drawTrialList
-      r.name = this.title(T.c, 14, y + 19, nice(t.name)); r.val = this.txt(T.c, 36, y + 44, '', 30, DIM); r.gift = this.pic(T.c, 22, y + 45, 's_gift');
-      r.btn = this.button(T.c, BUY_X, y + 6, BUY_W, BUY_H, 'gold', '', 30, r.act, { list: T, row: r });
-      r.sign = this.pic(T.c, BUY_X + BUY_W / 2, y + 32, 's_lock');
+      r.name = this.txt(T.c, 14, y + NAME_Y, nice(t.name), 'rowTitle', INK); r.val = this.txt(T.c, 38, y + VAL_Y, '', 'rowText', MUTED); r.gift = this.pic(T.c, 23, y + VAL_Y + 1, 's_gift');
+      r.btn = this.button(T.c, BUY_X, y + 6, BUY_W, BUY_H, 'gold', '', 'buy', r.act, { list: T, row: r });
+      r.sign = this.pic(T.c, BUY_X + BUY_W / 2, y + 26, 's_lock');
     });
     this.thumb = this.px(null, LIST_X + LIST_W + 1, LIST_Y, 4, 40, 0xd9a63e).setDepth(3);
 
@@ -146,26 +156,26 @@ Object.assign(Play.prototype, {
     this.headBoard = this.pic(g, 0, HP_Y, 'board').setOrigin(0);
     this.gFly = this.add.container(0, 0); g.add(this.gFly); this.air = 0;   // rewards in flight: over the arena, but under every bar, tab and number of the panel
     this.resLine = this.add.container(0, LIST_Y - 2); g.add(this.resLine);
-    this.resTxt = Object.keys(RES).map((k, i) => { const x = LIST_X + 4 + i * 166; return { k, x: x + 10, sign: this.pic(this.resLine, x + 10, 12, 's_' + k), t: this.txt(this.resLine, x + 26, 12, '', 30, CREAM), rate: this.txt(this.resLine, 0, 14, '', 20, '#e8dcbc') }; });
+    this.resTxt = Object.keys(RES).map((k, i) => { const x = LIST_X + 4 + i * 166; return { k, x: x + 10, sign: this.pic(this.resLine, x + 10, 12, 's_' + k), t: this.txt(this.resLine, x + 26, 12, '', 'buy', CREAM), rate: this.txt(this.resLine, 0, 12, '', 'rowText', '#c8b594') }; });
     this.pillars = [0, W - 20].map((x) => {
       this.px(g, x ? x - 6 : x + 18, HP_Y + 30, 8, 700, 0x1a0e08, 0.3);
       this.pic(g, x, HP_Y + 56, 'p_shaft').setOrigin(0); this.pic(g, x, HP_Y + 30, 'p_cap').setOrigin(0);
       return { foot: this.pic(g, x, 0, 'p_foot').setOrigin(0) };
     });
     this.hpBar = this.bar(g, 0, HP_Y, W, 30, 'red');
-    this.hpTxt = this.txt(g, W / 2, HP_Y + 14, '', 30, CREAM, 0.5, 0.5, 4);
+    this.hpTxt = this.txt(g, W / 2, HP_Y + 14, '', 'bar', CREAM, 0.5);
     this.heartPics = [0, 1, 2].map((i) => this.pic(g, W / 2 + (i - 1) * 34, HP_Y + 15, 's_heart').setVisible(false));
     this.coinPic = this.pic(g, LIST_X + 14, INFO_Y + 18, 's_coin');
-    this.goldTxt = this.txt(g, LIST_X + 36, INFO_Y + 18, '', 40, GOLD);
-    this.gloryTxt = this.txt(g, LIST_X + LIST_W - 2, INFO_Y + 18, '', 30, '#f0a080', 1);
+    this.goldTxt = this.txt(g, LIST_X + 36, INFO_Y + 15, '', 'currency', GOLD);
+    this.gloryTxt = this.txt(g, LIST_X + LIST_W - 2, INFO_Y + 15, '', 'currency', '#f0a080', 1);
     this.gloryPic = this.pic(g, 0, INFO_Y + 17, 's_laurel');
     this.tabs = ['hero', 'rome', 'trials'].map((k, i) => {
-      const b = this.button(g, LIST_X + i * 146, TAB_Y, 140, 44, 'brown', '', 30, () => this.openTab(k));
+      const b = this.button(g, LIST_X + i * 146, TAB_Y, 140, 44, 'brown', '', 'tab', () => this.openTab(k));
       b.dot = this.pic(g, b.x + 127, TAB_Y + 14, 's_coin', 2).setVisible(false);
       b.lock = this.pic(g, b.x + 24, TAB_Y + 19, 's_lock').setVisible(false);
       return Object.assign(b, { k });
     });
-    const m = this.menuBtn = this.button(g, LIST_X + 438, TAB_Y, 50, 44, 'brown', '', 30, () => this.openMenu());
+    const m = this.menuBtn = this.button(g, LIST_X + 438, TAB_Y, 50, 44, 'brown', '', 'tab', () => this.openMenu());
     m.extra = [10, 18, 26].map((d) => { const q = this.px(g, m.x + 14, TAB_Y + d, 22, 4, 0xf4ecd4); q.y0 = q.y; return q; });
   },
 
@@ -176,11 +186,11 @@ Object.assign(Play.prototype, {
     g.add(low[0]);
     this.pic(low[0], 0, AY, 'board').setOrigin(0, 1);   // the same wood as below
     this.px(low[0], 0, AY - 2, W, 2, 0x2b1d1a);
-    this.stageTxt = this.txt(g, W / 2, 17, '', 40, CREAM, 0.5);
-    this.killTxt = this.txt(g, W - 12, 17, '', 30, '#d9c8a2', 1);
+    this.stageTxt = this.txt(g, W / 2, 13, '', 'header', CREAM, 0.5);
+    this.killTxt = this.txt(g, W - 12, 13, '', 'rowText', '#d9c8a2', 1);
     this.prog = this.bar(g, 150, 34, 240, 10, 'gold'); this.prog.ghost.setAlpha(0);
-    this.bossBar = this.bar(g, 4, 28, W - 8, 44, 'boss');   // on boss stages: his health instead of the kill line
-    this.bossTxt = this.txt(g, W / 2, 48, '', 40, '#ffffff', 0.5, 0.5, 6);
+    this.bossBar = this.bar(g, 4, 28, W - 8, 16, 'boss');   // on boss stages: his health instead of the kill line
+    this.bossTxt = this.txt(g, W / 2, 35, '', 'bar', '#ffffff', 0.5, 0.5, 2);
     g.add(c);
     // the crowd bar: a marker per tier, the gold bonus at its end, a streak badge that only shows when it pays
     const b = this.crowdBar = this.bar(c, 4, 44, W - 8, 32, 'bronze'); b.ghost.setAlpha(0);
@@ -188,10 +198,10 @@ Object.assign(Play.prototype, {
     this.shine = this.px(c, 6, 46, 32, 28, 0xfff6d8, 0.3).setVisible(false);
     this.crowdGlow = this.px(c, 6, 46, W - 12, 28, 0xfff6d8, 0);
     this.marks = CFG.hype.tiers.slice(0, -1).map((t) => { const x = 6 + Math.round((W - 12) * t / 200) * 2; return [this.px(c, x - 4, 46, 8, 28, 0x2b1d1a), this.px(c, x - 2, 46, 4, 28, 0xffffff)]; });
-    this.hypeTxt = this.txt(c, 16, 59, '', 30, CREAM, 0, 0.5, 4);
-    this.bonusTxt = this.txt(c, W - 14, 59, '', 40, GOLD, 1, 0.5, 6);
+    this.hypeTxt = this.txt(c, 16, 59, '', 'bar', CREAM, 0, 0.5, 2);
+    this.bonusTxt = this.txt(c, W - 14, 59, '', 'bar', GOLD, 1, 0.5, 2);
     this.bonusPic = this.pic(c, 0, 60, 'coin_0');
-    this.badge = [this.plate(c, 288, 47, 94, 28, 'red'), this.txt(c, 335, 58, '', 20, CREAM, 0.5)];
+    this.badge = [this.plate(c, 288, 47, 94, 28, 'red'), this.txt(c, 335, 58, '', 'bar', CREAM, 0.5)];
     this.tierWas = 0; this.tierFlash = 0;
   },
 
@@ -323,8 +333,8 @@ Object.assign(Play.prototype, {
     r.icon.setFrame(`h_${r.k}_${this.houseLook(r.k)}`).setAlpha(1);
     this.tweens.killTweensOf(r.icon);
     r.icon.setScale(2.7, 1.1); this.tweens.add({ targets: r.icon, scaleX: 2, scaleY: 2, duration: 380, ease: 'Back.easeOut' });
-    for (const x of [-22, 0, 22]) this.flip('dust', 5, r.L.c, r.icon.x + x, r.y + 56, 14);
-    if (this.houseLook(r.k) !== was && n) this.flip('hit', 4, r.L.c, r.icon.x, r.y + 30, 12, 3);
+    for (const x of [-22, 0, 22]) this.flip('dust', 5, r.L.c, r.icon.x + x, r.y + 48, 14);
+    if (this.houseLook(r.k) !== was && n) this.flip('hit', 4, r.L.c, r.icon.x, r.y + 24, 12, 3);
     if (R.b[r.k].prod && R.doubleAt.includes(this.S.b[r.k])) this.cheer('double', R.b[r.k].name + ' DOUBLED!', W / 2, 200, 40, GOLD, 1300);
     this.saveGame();
     this.refresh();
@@ -546,7 +556,7 @@ Object.assign(Play.prototype, {
   },
   note(s) { this.tipQ.unshift({ s, always: true }); },   // for testing: shows at once, on any stage
   tipTick(dt) {
-    const q = this.tipQ[0], b = this.tipBar ||= this.button(this.add.container(0, 0).setDepth(12), LIST_X, 0, LIST_W, 56, 'dark', '', 20, () => { this.tipLeft = 0; });
+    const q = this.tipQ[0], b = this.tipBar ||= this.button(this.add.container(0, 0).setDepth(12), LIST_X, 0, LIST_W, 56, 'dark', '', 'buy', () => { this.tipLeft = 0; });
     if (!this.tipNow) b.show(false);
     if (!q) return;
     const wait = !q.always && (this.isBossStage() || this.lost.alpha > 0);
@@ -567,7 +577,6 @@ Object.assign(Play.prototype, {
     if (this.runWas !== S.run) { this.runWas = S.run; this.armed = null; }
     this.floor.setTint(m.tint || 0xffffff);
     this.stageTxt.setText('STAGE ' + S.stage);
-    this.stageTxt.face(boss ? 30 : 40).y = boss ? 12 : 17;
     this.killTxt.setText(boss ? '' : S.kills + '/' + this.killsNeeded());
     this.prog.show(!boss); this.bossBar.show(boss); this.bossTxt.setVisible(boss);
     this.trialTxt.setText(S.trial ? nice(m.name) + '\nbeat stage ' + m.goal + (m.hearts ? ', three hearts' : ', one life') : '');
@@ -593,18 +602,16 @@ Object.assign(Play.prototype, {
     if (ok && r.ok === false && !r.shine.visible) { r.shine.setVisible(true).setAlpha(0.55).x = 4; this.tweens.add({ targets: r.shine, x: LIST_W - 20, alpha: 0.1, duration: 420, ease: 'Sine.easeInOut', onComplete: () => r.shine.setVisible(false) }); }
     r.ok = ok;
     r.bg.wear(ok ? 'b_cream' : 'b_tan');
+    for (const t of [r.lv, r.val]) t?.setColor(ok ? MUTED : DIM);   // darker on the darker plate, so it stays readable
   },
-  fit(t, s, room) { t.face(30).setText(s); if (t.width > room) t.setText(s.replace(' > ', '>')); if (t.width > room) t.face(20).setText(s); return t; },
+  fit(t, s, room) { t.setText(s); if (t.width > room) t.setText(s.replace(' > ', '>')); return t; },
   // costs on a buy button: icon and number, next to each other in the middle of it
   costs(r, parent, n) {
-    r.cost = Array.from({ length: n }, () => ({ s: this.pic(parent, 0, 0, 's_coin').setVisible(false), t: this.txt(parent, 0, 0, '', 30, INK).setVisible(false) }));
+    r.cost = Array.from({ length: n }, () => ({ s: this.pic(parent, 0, 0, 's_coin').setVisible(false), t: this.txt(parent, 0, 0, '', 'buy', INK).setVisible(false) }));
     r.btn.extra = r.cost.flatMap((c) => [c.s, c.t]);
   },
   price(r, parts) {
-    const b = r.btn, two = parts.length > 1, gap = two ? 5 : 0, pad = two ? 1 : 5;
-    // the button never grows: numbers that don't fit get smaller
-    const wide = parts.reduce((a, q, i) => a + r.cost[i].s.setFrame('s_' + q[0]).displayWidth + pad + r.cost[i].t.face(30).setText(q[1]).width, gap) > b.w - 6;
-    for (const c of r.cost) c.t.face(wide ? 20 : 30);
+    const b = r.btn, two = parts.length > 1, gap = two ? 10 : 0, pad = two ? 3 : 5;
     r.cost.forEach((c, i) => { const q = parts[i]; c.s.setVisible(!!q); c.t.setVisible(!!q); if (q) { c.s.setFrame('s_' + q[0]); c.t.setText(q[1]).setColor(q[2]); c.w = c.s.displayWidth + pad + c.t.width; } });
     let x = b.x + b.w / 2 - (r.cost.reduce((a, c, i) => a + (parts[i] ? c.w : 0), 0) + gap * (parts.length - 1)) / 2;
     r.cost.forEach((c, i) => {
@@ -641,7 +648,7 @@ Object.assign(Play.prototype, {
   },
   drawRomeList() {
     const S = this.S, rate = this.rates();
-    for (const t of this.resTxt) { const n = Math.max(0, S.res[t.k] - this.flying[t.k]); t.t.setText(n < 1000 ? String(Math.floor(n)) : fmt(n)); t.rate.setText('+' + fmt(+rate[t.k].toFixed(1)) + '/s').x = t.x + 22 + t.t.width; }
+    for (const t of this.resTxt) { const n = Math.max(0, S.res[t.k] - this.flying[t.k]); t.t.setText(n < 1000 ? String(Math.floor(n)) : fmt(n)); t.rate.setText('+' + fmt(+rate[t.k].toFixed(1)) + '/s').x = t.x + 24 + t.t.width; }
     for (const r of this.lists.rome.rows) {
       const k = r.k, l = S.b[k], need = this.gloryNeed(k), locked = S.glory < need, can = this.canBuild(k), costs = this.bCost(k);
       this.afford(r, can);
@@ -660,7 +667,7 @@ Object.assign(Play.prototype, {
     for (const r of rows) {
       const t = CFG.trials.t[r.k], won = this.won(r.k), here = S.trial === r.k, locked = !won && best <= t.at, ready = !won && !locked && !S.trial, armed = this.armed === r.k;
       this.afford(r, ready || here);
-      r.val.setText(locked ? 'Unlocks after stage ' + t.at : t.win).x = locked ? 14 : 36;
+      r.val.setText(locked ? 'Unlocks after stage ' + t.at : t.win).x = locked ? 14 : 38;
       r.gift.setVisible(!locked);
       r.sign.setVisible(won || locked).setFrame(won ? 's_laurel' : 's_lock');
       r.btn.show(!won && !locked);
@@ -682,9 +689,9 @@ Object.assign(Play.prototype, {
     const S = this.S, t = CFG.trials.t[k], ban = (t.ban || []).map((u) => nice(UP_BY[u].name)).join(', '), lines = [
       ['Rule', t.rule], ...(ban ? [['Disabled upgrade' + (t.ban.length > 1 ? 's' : ''), ban]] : []), ['Goal', 'Beat stage ' + t.goal + (t.hearts ? ', three hearts' : ', one life')], ['Reward', t.win], ...(S.tried[k] ? [['Best try', 'Stage ' + S.tried[k]]] : [])];
     const h = 76 + lines.length * 66 + 136, m = this.modal(500, h, t.name);
-    lines.forEach(([a, b], i) => { m.text(W / 2, 84 + i * 66, a, 30, '#c9a88c'); m.text(W / 2, 112 + i * 66, b, 30, a === 'Reward' ? LIME : CREAM); });
+    lines.forEach(([a, b], i) => { m.text(W / 2, 86 + i * 66, a, 'rowText', '#c9a88c'); m.text(W / 2, 110 + i * 66, b, 'rowTitle', a === 'Reward' ? LIME : CREAM); });
     const y = 76 + lines.length * 66;
-    m.text(W / 2, y + 14, 'You start from zero. Your run waits.', 30, '#c9a88c');
+    m.text(W / 2, y + 14, 'You start from zero. Your run waits.', 'rowText', '#c9a88c');
     m.button(148, y + 44, 216, 66, 'brown', 'Not now', () => m.close());
     m.button(392, y + 44, 216, 66, 'gold', 'START', () => { m.close(); this.startTrial(k); this.refresh(); });
   },
@@ -694,9 +701,9 @@ Object.assign(Play.prototype, {
     const c = this.add.container(0, 0).setDepth(40 + this.modals.length), m = { c, btns: [], x: (W - w) / 2, y: Math.round((CFG.H - h) / 4) * 2, w, h };
     this.px(c, 0, 0, W, 1400, 0x140a06, 0.72);
     this.plate(c, m.x - 6, m.y - 6, w + 12, h + 16, 'gold'); this.plate(c, m.x, m.y, w, h, 'dark');
-    if (title) this.txt(c, W / 2, m.y + 34, title, 40, GOLD, 0.5, 0.5, 4);
+    if (title) this.txt(c, W / 2, m.y + 34, title, 'header', GOLD, 0.5);
     m.text = (x, y, s, size, color) => this.txt(c, x, m.y + y, s, size, color, 0.5, 0.5);
-    m.button = (x, y, bw, bh, color, label, cb, size = 30) => { const b = this.button(c, x - bw / 2, m.y + y, bw, bh, color, label, size, cb); m.btns.push(b); return b; };
+    m.button = (x, y, bw, bh, color, label, cb, size = 'buy') => { const b = this.button(c, x - bw / 2, m.y + y, bw, bh, color, label, size, cb); m.btns.push(b); return b; };
     m.close = () => { this.modals = this.modals.filter((q) => q !== m); c.destroy(); this.paused = this.modals.length > 0; };
     this.modals.push(m);
     this.paused = true;
@@ -712,7 +719,7 @@ Object.assign(Play.prototype, {
     if (navigator.vibrate) opt('buzz', 162, 210, 204, () => (O.buzz ? 0 : 1));
     if (document.documentElement.requestFullscreen) m.button(378, 210, 204, 56, 'blue', 'Full screen', () => { m.close(); if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); });
     opt('nums', W / 2, 274, 420, () => ((O.nums ?? 2) + 2) % 3);
-    m.text(W / 2, 360, 'Testing', 30, '#c9a88c');
+    m.text(W / 2, 360, 'Testing', 'rowText', '#c9a88c');
     const stats = () => 'Stats: ' + (S.stats ? 'on' : 'off'), speed = () => 'Speed x' + SPEED;
     const a = m.button(162, 382, 204, 56, 'brown', stats(), () => { S.stats = !S.stats; a.set('brown', stats()); }), b = m.button(378, 382, 204, 56, 'brown', speed(), () => { SPEED = SPEED < 3 ? 3 : SPEED < 10 ? 10 : 1; this.tweens.timeScale = SPEED; b.set('brown', speed()); });
     m.button(W / 2, 448, 420, 56, 'brown', 'Jump to a stage', () => this.openJumps());
@@ -728,7 +735,7 @@ Object.assign(Play.prototype, {
   // test saves; the real save is never touched
   openJumps() {
     const m = this.modal(500, 640, 'JUMP TO A STAGE'), go = (k) => () => { location.search = '?jump=' + k; };
-    m.text(W / 2, 74, 'Your own save is kept', 30, CREAM);
+    m.text(W / 2, 74, 'Your own save is kept', 'rowText', CREAM);
     Object.keys(JUMPS).filter((k) => +k).forEach((k, i) => m.button(96 + (i % 4) * 116, 98 + Math.floor(i / 4) * 60, 108, 52, 'brown', k, go(k)));
     m.button(W / 2, 410, 456, 56, 'blue', 'All trials unlocked (stage ' + JUMPS.open.stage + ')', go('open'));
     m.button(W / 2, 474, 456, 56, 'blue', 'All trials won (stage ' + JUMPS.won.stage + ')', go('won'));
@@ -736,13 +743,13 @@ Object.assign(Play.prototype, {
   },
   showAway(s, push, gain) {
     const got = Object.keys(gain), full = s >= CFG.save.offlineCapH * 3600, n = this.affordable(), m = this.modal(500, 230 + got.length * 48 + (push ? 64 : 0), 'WHILE YOU WERE AWAY');
-    m.text(W / 2, 72, 'Rome worked for ' + (s < 60 ? Math.round(s) + ' seconds' : s < 7200 ? Math.round(s / 60) + ' minutes' : +(s / 3600).toFixed(1) + ' hours') + (full ? ' (stores full)' : ''), 30, CREAM);
+    m.text(W / 2, 72, 'Rome worked for ' + (s < 60 ? Math.round(s) + ' seconds' : s < 7200 ? Math.round(s / 60) + ' minutes' : +(s / 3600).toFixed(1) + ' hours') + (full ? ' (stores full)' : ''), 'rowTitle', CREAM);
     let y = 112;
     const from = {};
-    for (const k of got) { const t = m.text(W / 2 + 16, y, '+' + fmt(Math.floor(gain[k])) + ' ' + RES[k].name, 40, RES[k].color); this.pic(m.c, W / 2 - t.width / 2 - 10, m.y + y, 's_' + k, 3); from[k] = m.y + y; y += 48; }
-    if (push) { m.text(W / 2, y, 'Hero at stage ' + this.S.stage + (push.up ? ' (new best ' + this.S.best + ')' : '') + '\n+' + fmt(push.gold) + ' gold', 30, GOLD); y += 60; }
-    m.text(W / 2, y, n ? 'Enough for ' + n + (n > 1 ? ' upgrades!' : ' upgrade!') : 'Saving up for the next upgrade', 30, LIME);
-    m.button(W / 2, y + 22, 300, 72, 'gold', 'COLLECT', () => { m.close(); this.S.tab = 'rome'; this.payout(gain, from); }, 40);
+    for (const k of got) { const t = m.text(W / 2 + 16, y, '+' + fmt(Math.floor(gain[k])) + ' ' + RES[k].name, 'currency', RES[k].color); this.pic(m.c, W / 2 - t.width / 2 - 10, m.y + y, 's_' + k, 3); from[k] = m.y + y; y += 48; }
+    if (push) { m.text(W / 2, y, 'Hero at stage ' + this.S.stage + (push.up ? ' (new best ' + this.S.best + ')' : '') + '\n+' + fmt(push.gold) + ' gold', 'rowTitle', GOLD); y += 60; }
+    m.text(W / 2, y, n ? 'Enough for ' + n + (n > 1 ? ' upgrades!' : ' upgrade!') : 'Saving up for the next upgrade', 'rowTitle', LIME);
+    m.button(W / 2, y + 22, 300, 72, 'gold', 'COLLECT', () => { m.close(); this.S.tab = 'rome'; this.payout(gain, from); }, 'header');
   },
   // The loot is already saved. This only shows it landing, then the crowd greets you with a free ROAR.
   payout(gain, from) {
@@ -775,7 +782,7 @@ Object.assign(Play.prototype, {
   },
   offerWarrior() {
     const S = this.S, m = this.modal(500, 460, 'A WARRIOR JOINS YOU');
-    m.text(W / 2, 70, 'Choose who fights beside you', 30, CREAM);
+    m.text(W / 2, 70, 'Choose who fights beside you', 'rowTitle', CREAM);
     Object.entries(CFG.warriors.k).forEach(([k, a], i) => {
       const top = 94 + i * 120, x = 330, l = S.team[k];
       const b = m.button(W / 2, top, 472, 112, 'cream', '', () => {
@@ -785,7 +792,7 @@ Object.assign(Play.prototype, {
         this.party = 1.5;
         this.refresh(); this.saveGame();
       });
-      const art = this.pic(m.c, 90, m.y + top + 50, { net: 'net', shield: 'guard', wolf: 'beast' }[k] + '_12_0', 3), bits = [art, m.text(x, top + 20, nice(a.name) + (l ? ' ' + roman(l + 1) : ''), 30, INK), m.text(x, top + 66, l ? a.up : a.does, 30, DIM)];
+      const art = this.pic(m.c, 90, m.y + top + 50, { net: 'net', shield: 'guard', wolf: 'beast' }[k] + '_12_0', 3), bits = [art, m.text(x, top + 20, nice(a.name) + (l ? ' ' + roman(l + 1) : ''), 'rowTitle', INK), m.text(x, top + 66, l ? a.up : a.does, 'rowText', MUTED)];
       if (k === 'wolf') bits.push(this.pic(m.c, 140, m.y + top + 58, 'wolf_12_0', 2));
       for (const q of bits) q.y0 = q.y;
       b.extra = bits;
@@ -974,7 +981,7 @@ Object.assign(Play.prototype, {
     if (this.isBossStage()) {
       this.bossBar.set(b ? b.hp / b.maxHp : clamp((CFG.stage.bossDelay - S.bossT) / 0.6, 0, 1), rdt);   // fills up while he is announced
       const name = this.isHydra() ? 'HYDRA' : 'BOSS';
-      this.bossTxt.setText(b ? (b.immune ? (b.hydra ? 'KILL THE HEADS!   ' : 'CHARGING!   ') : name + '   ') + fmt(Math.max(0, Math.ceil(b.hp))) + ' / ' + fmt(Math.round(b.maxHp)) : name).face(40); if (this.bossTxt.width > W - 24) this.bossTxt.face(30);
+      this.bossTxt.setText(b ? (b.immune ? (b.hydra ? 'KILL THE HEADS! ' : 'CHARGING! ') : name + ' ') + fmt(Math.max(0, Math.ceil(b.hp))) + ' / ' + fmt(Math.round(b.maxHp)) : name).setColor(b?.immune ? GOLD : '#ffffff');
     }
     this.bossWas = b;
     const down = this.isBossStage() ? BOSS_H : 0; this.topY += (down - this.topY) * Math.min(1, rdt * 14); if (Math.abs(down - this.topY) < 1) this.topY = down;
