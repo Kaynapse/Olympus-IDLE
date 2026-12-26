@@ -1,7 +1,7 @@
 // THE PICTURE. Draws what the rules in game.js do, and turns taps into purchases. Art comes from art.js (made by tools/bake-art.js).
 // One art pixel is two game px. The arena is drawn in arena px, the same the rules use; AY is where it starts on the screen.
 const W = CFG.W, HC = CFG.hero, AH = CFG.arena.h, AY = 78;
-const HP_Y = AY + AH, INFO_Y = HP_Y + 32, TAB_Y = INFO_Y + 38, LIST_Y = TAB_Y + 48, LIST_X = 26, LIST_W = 488, PITCH = 76;
+const HP_Y = AY + AH, INFO_Y = HP_Y + 32, TAB_Y = INFO_Y + 38, LIST_Y = TAB_Y + 48, LIST_X = 26, LIST_W = 488, PITCH = 72, BUY_W = 168, BUY_H = 52, BUY_X = LIST_W - BUY_W - 6;   // every buy button has the same size
 const INK = '#2b1d1a', CREAM = '#f4ecd4', GOLD = '#f2d27a', DIM = '#4e3426', LIME = '#c8e08a', ROSE = '#ffb09a';
 // one cut of the font per size, so every letter is built from the same 2 px squares as the art. Only 20, 30, 40 and 50 exist
 const FONT = (n) => `"Jersey ${n / 2}", "Courier New", monospace`;
@@ -29,6 +29,8 @@ Object.assign(Play.prototype, {
     parent?.add(t);
     return t;
   },
+  // a row's title: the same size as the line below it, one art pixel bolder
+  title(parent, x, y, s) { return this.txt(parent, x, y, s, 30, INK).setShadow(2, 0, INK, 0, false, true); },
   plate(parent, x, y, w, h, color) {
     const n = this.add.nineslice(x, y, 'art', 'b_' + color, w / 2, h / 2, 3, 3, 3, 5).setOrigin(0).setScale(2);
     n.look = 'b_' + color;
@@ -113,29 +115,29 @@ Object.assign(Play.prototype, {
     const H = list('hero', LIST_Y, UP.length);
     UP.forEach((u, i) => {
       const r = row(H, i, u.k, () => this.tapBuy(r)), y = r.y;
-      r.icon = this.pic(H.c, 34, y + 26, `i_${u.k}_0`); r.x0 = 34;
-      r.lv = this.txt(H.c, 34, y + 55, '', 20, INK, 0.5);
-      r.name = this.txt(H.c, 76, y + 20, nice(u.name), 40, INK); r.val = this.txt(H.c, 76, y + 48, '', 30, DIM);
-      r.btn = this.button(H.c, LIST_W - 126, y + 7, 118, 54, 'gold', '', 30, r.act, { list: H, row: r, hold: () => this.canBuy(u.k) });
+      r.icon = this.pic(H.c, 34, y + 24, `i_${u.k}_0`); r.x0 = 34;
+      r.lv = this.txt(H.c, 34, y + 52, '', 20, INK, 0.5);
+      r.name = this.title(H.c, 68, y + 19, nice(u.name)); r.val = this.txt(H.c, 68, y + 44, '', 30, DIM);
+      r.btn = this.button(H.c, BUY_X, y + 6, BUY_W, BUY_H, 'gold', '', 30, r.act, { list: H, row: r, hold: () => this.canBuy(u.k) });
       this.costs(r, H.c, 1);
-      r.auto = this.button(H.c, LIST_W - 172, y + 14, 38, 42, 'gold', 'A', 30, () => this.switchAuto(u.k), { list: H });
+      r.auto = this.button(H.c, BUY_X - 44, y + 11, 38, 42, 'gold', 'A', 30, () => this.switchAuto(u.k), { list: H });
       r.auto.show(false);
     });
     const Rm = list('rome', LIST_Y + 30, BK.length);
     BK.forEach((k, i) => {
-      const r = row(Rm, i, k, () => this.tapBuild(r)), y = r.y, bw = this.bCost(k).length > 1 ? 178 : 110;   // room for two costs side by side
-      r.icon = this.pic(Rm.c, 36, y + 34, `h_${k}_0`); r.x0 = 36;
-      r.name = this.txt(Rm.c, 72, y + 20, nice(R.b[k].name), 40, INK); r.lv = this.txt(Rm.c, 0, y + 21, '', 30, DIM); r.val = this.txt(Rm.c, 72, y + 48, '', 30, DIM);
-      r.lv.x = 72 + r.name.width + 6;
-      r.btn = this.button(Rm.c, LIST_W - bw - 6, y + 7, bw, 54, 'gold', '', 30, r.act, { list: Rm, row: r, hold: () => this.canBuild(k) });
+      const r = row(Rm, i, k, () => this.tapBuild(r)), y = r.y;
+      r.icon = this.pic(Rm.c, 36, y + 32, `h_${k}_0`); r.x0 = 36;
+      r.name = this.title(Rm.c, 72, y + 19, nice(R.b[k].name)); r.lv = this.txt(Rm.c, 0, y + 20, '', 20, DIM); r.val = this.txt(Rm.c, 72, y + 44, '', 30, DIM);
+      r.lv.x = 72 + r.name.width + 8;
+      r.btn = this.button(Rm.c, BUY_X, y + 6, BUY_W, BUY_H, 'gold', '', 30, r.act, { list: Rm, row: r, hold: () => this.canBuild(k) });
       this.costs(r, Rm.c, 2);
     });
     const T = list('trials', LIST_Y, Object.keys(CFG.trials.t).length);
     Object.entries(CFG.trials.t).forEach(([k, t], i) => {
       const r = row(T, i, k, () => this.tapTrial(r.k)), y = r.y;   // which trial a row shows can change, see drawTrialList
-      r.name = this.txt(T.c, 14, y + 20, nice(t.name), 40, INK); r.val = this.txt(T.c, 40, y + 48, '', 30, DIM); r.gift = this.pic(T.c, 24, y + 48, 's_gift');
-      r.btn = this.button(T.c, LIST_W - 138, y + 7, 130, 54, 'gold', '', 30, r.act, { list: T, row: r });
-      r.sign = this.pic(T.c, LIST_W - 73, y + 34, 's_lock');
+      r.name = this.title(T.c, 14, y + 19, nice(t.name)); r.val = this.txt(T.c, 40, y + 44, '', 30, DIM); r.gift = this.pic(T.c, 24, y + 45, 's_gift');
+      r.btn = this.button(T.c, BUY_X, y + 6, BUY_W, BUY_H, 'gold', '', 30, r.act, { list: T, row: r });
+      r.sign = this.pic(T.c, BUY_X + BUY_W / 2, y + 32, 's_lock');
     });
     this.thumb = this.px(null, LIST_X + LIST_W + 1, LIST_Y, 4, 40, 0xd9a63e).setDepth(3);
 
@@ -592,7 +594,10 @@ Object.assign(Play.prototype, {
     r.btn.extra = r.cost.flatMap((c) => [c.s, c.t]);
   },
   price(r, parts) {
-    const b = r.btn, gap = 10;
+    const b = r.btn, gap = 6;
+    // the button never grows: numbers that don't fit get smaller
+    const wide = parts.reduce((a, q, i) => a + 23 + r.cost[i].t.face(30).setText(q[1]).width, gap * (parts.length - 1)) > b.w - 10;
+    for (const c of r.cost) c.t.face(wide ? 20 : 30);
     r.cost.forEach((c, i) => { const q = parts[i]; c.s.setVisible(!!q); c.t.setVisible(!!q); if (q) { c.s.setFrame('s_' + q[0]); c.t.setText(q[1]).setColor(q[2]); c.w = c.s.displayWidth + 3 + c.t.width; } });
     let x = b.x + b.w / 2 - (r.cost.reduce((a, c, i) => a + (parts[i] ? c.w : 0), 0) + gap * (parts.length - 1)) / 2;
     r.cost.forEach((c, i) => {
@@ -607,7 +612,7 @@ Object.assign(Play.prototype, {
       const u = UP_BY[r.k], l = S.lv[r.k], cm = this.metaMul(r.k), cur = u.val(l) * cm, next = u.val(l + 1) * cm, maxed = next === cur, ok = this.canBuy(r.k), a = auto.includes(r.k);
       this.afford(r, ok);
       r.lv.setText('Lv ' + l);
-      this.fit(r.val, maxed ? u.show(cur) : u.show(cur) + ' > ' + u.show(next), a ? LIST_W - 256 : LIST_W - 210);
+      this.fit(r.val, maxed ? u.show(cur) : u.show(cur) + ' > ' + u.show(next), (a ? r.auto.x : BUY_X) - 74);
       if (this.banned(r.k)) r.btn.set('grey', this.shopClosed() ? 'CLOSED' : 'SEALED', '#ffd0b0');
       else r.btn.set(ok ? 'gold' : 'grey', maxed ? 'MAX' : '', ok ? INK : '#e4d6b4');
       this.price(r, maxed || this.banned(r.k) ? [] : [['coin', fmt(this.cost(r.k)), ok ? INK : '#e4d6b4']]);
