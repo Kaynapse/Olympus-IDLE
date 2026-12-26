@@ -23,7 +23,7 @@ Game development should always check if using game-dev skills would help the com
 
 ### Typography
 - Calm, never in your face. One named type scale (font sizes as % of game width) in one place, `TYPE` in `view.js`; no ad-hoc sizes.
-- Two fonts at most: Jersey for STAGE, currencies, titles, tabs and banners; one small-UI font for everything else.
+- Two fonts at most: Jersey for STAGE, currencies, titles, tabs and banners; m6x11 (16 px, or 32) for everything else.
 - Hierarchy through size, weight and a muted secondary colour; title and stat line close in size.
 - Outlines only on text drawn over the arena. Exception: labels on moving bars (crowd, boss, HP) may have a thin outline.
 - Pixel fonts only at whole-number scales of their native size, smoothing off. The glyphs 1 i l I ! 0 O must stay distinct.

@@ -10,18 +10,18 @@ const TYPE = {
   header:   [0.05, 'j15'],    // STAGE N, window titles
   rowTitle: [0.05, 'j15'],
   tab:      [0.05, 'j15'],
-  buy:      [0.035, 'j10'],   // every button
-  rowText:  [0.035, 'j10'],   // stat lines, rewards, levels
-  bar:      [0.035, 'j10'],   // labels on the boss, crowd and health bars
+  buy:      [0.03, 'small'],   // every button
+  rowText:  [0.03, 'small'],   // stat lines, rewards, levels
+  bar:      [0.03, 'small'],   // labels on the boss, crowd and health bars
 };
 // words over the arena: small, middle, big, huge. The big ones are drawn double, so they match the 2 px squares of the art
 const ARENA = { 20: [1, 'j10'], 30: [1, 'j15'], 40: [2, 'j10'], 50: [2, 'j15'] };
 // native = the size where one pixel of the letter is one game pixel, read from the font files (capitals are then exactly 10, 15 and 20 px tall)
-const FACE = { j10: ['Jersey 10', 56 / 3], j15: ['Jersey 15', 27], j20: ['Jersey 20', 34] };
-const FONT = (k) => { const [q, f] = TYPE[k] || ARENA[k], [name, native] = FACE[f], n = TYPE[k] ? Math.max(1, Math.round(W * q / native)) : q; return { fontFamily: `"${name}", "Courier New", monospace`, fontSize: n * native + 'px' }; };
+const FACE = { j10: ['Jersey 10', 56 / 3], j15: ['Jersey 15', 27], j20: ['Jersey 20', 34], small: ['m6x11', 16, 1] };   // the last number: extra space between letters, one pixel of the font
+const FONT = (k) => { const [q, f] = TYPE[k] || ARENA[k], [name, native, gap] = FACE[f], n = TYPE[k] ? Math.max(1, Math.round(W * q / native)) : q; return { fontFamily: `"${name}", "Courier New", monospace`, fontSize: n * native + 'px', letterSpacing: n * (gap || 0) }; };
 // Browsers always soften text. This makes every pixel fully letter, fully outline or fully empty, and keeps the text on whole pixels
 class HardText extends Phaser.GameObjects.Text {
-  updateDisplayOrigin() { this._displayOriginX = Math.round(this.originX * this.width); this._displayOriginY = Math.round(this.originY * this.height); return this; }
+  updateDisplayOrigin() { this._displayOriginX = Math.round(this.originX * this.width); this._displayOriginY = Math.round(this.originY * this.height) - (this.style?.fontFamily.includes('m6x11') ? 2 : 0); return this; }   // m6x11 sits 2 px high in its box
   updateText() {
     super.updateText();
     const c = this.canvas, img = this.context.getImageData(0, 0, c.width, c.height), d = img.data, rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
@@ -56,7 +56,7 @@ Object.assign(Play.prototype, {
   px(parent, x, y, w, h, color, alpha = 1) { const i = this.add.image(x, y, 'art', 'px').setOrigin(0).setScale(w, h).setTint(color).setAlpha(alpha); parent?.add(i); return i; },
   txt(parent, x, y, s, size, color, ox = 0, oy = 0.5, line = 0) {
     const t = this.add.existing(new HardText(this, Math.round(x), Math.round(y), s, { ...FONT(size), color, stroke: INK, strokeThickness: line, align: ox === 0.5 ? 'center' : ox ? 'right' : 'left' })).setOrigin(ox, oy);
-    t.face = (k) => { if (size !== k) t.setFont(FONT(size = k)); return t; };
+    t.face = (k) => { if (size !== k) { const f = FONT(size = k); t.setFont(f).setLetterSpacing(f.letterSpacing); } return t; };
     parent?.add(t);
     return t;
   },
