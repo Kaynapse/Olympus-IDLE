@@ -144,10 +144,8 @@ Object.assign(Play.prototype, {
     const H = list('hero', LIST_Y, UP.length);
     UP.forEach((u, i) => {
       const r = row(H, i, u.k, () => this.tapBuy(r)), y = r.y;
-      const [, , , ih, , it] = ART.map[`i_${u.k}_0`];
-      r.icon = this.pic(H.c, 34, y + 63 - (it + ih) * 2, `i_${u.k}_0`); r.x0 = 34;   // every picture stands on the same line, right above the level
-      r.lv = this.txt(H.c, 34, y + 45, '', 'rowText', MUTED, 0.5);
-      r.name = this.txt(H.c, 68, y + NAME_Y, nice(u.name), 'rowTitle', INK); r.val = this.txt(H.c, 68, y + VAL_Y, '', 'rowText', MUTED);
+      r.icon = this.pic(H.c, 34, y + 25, `i_${u.k}_0`); r.x0 = 34;
+      r.name = this.txt(H.c, 68, y + NAME_Y, nice(u.name), 'rowTitle', INK); r.lv = this.txt(H.c, 76 + r.name.width, y + NAME_Y + 2, '', 'rowText', MUTED); r.val = this.txt(H.c, 68, y + VAL_Y, '', 'rowText', MUTED);
       r.btn = this.button(H.c, BUY_X, y + 6, BUY_W, BUY_H, 'gold', '', 'buy', r.act, { list: H, row: r, hold: () => this.canBuy(u.k) });
       this.costs(r, H.c, 1);
       r.auto = this.button(H.c, BUY_X - 44, y + 10, 38, 36, 'gold', 'A', 'buy', () => this.switchAuto(u.k), { list: H });
@@ -156,8 +154,8 @@ Object.assign(Play.prototype, {
     const Rm = list('rome', LIST_Y + 30, BK.length);
     BK.forEach((k, i) => {
       const r = row(Rm, i, k, () => this.tapBuild(r)), y = r.y;
-      r.icon = this.pic(Rm.c, 36, y + 24, `h_${k}_0`); r.x0 = 36;
-      r.name = this.txt(Rm.c, 72, y + NAME_Y, nice(R.b[k].name), 'rowTitle', INK); r.lv = this.txt(Rm.c, 0, y + NAME_Y, '', 'rowText', MUTED); r.val = this.txt(Rm.c, 72, y + VAL_Y, '', 'rowText', MUTED);
+      r.icon = this.pic(Rm.c, 36, y + 25, `h_${k}_0`); r.x0 = 36;
+      r.name = this.txt(Rm.c, 72, y + NAME_Y, nice(R.b[k].name), 'rowTitle', INK); r.lv = this.txt(Rm.c, 0, y + NAME_Y + 2, '', 'rowText', MUTED); r.val = this.txt(Rm.c, 72, y + VAL_Y, '', 'rowText', MUTED);
       r.lv.x = 72 + r.name.width + 8;
       r.btn = this.button(Rm.c, BUY_X, y + 6, BUY_W, BUY_H, 'gold', '', 'buy', r.act, { list: Rm, row: r, hold: () => this.canBuild(k) });
       this.costs(r, Rm.c, 2);
