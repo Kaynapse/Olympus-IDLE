@@ -22,7 +22,8 @@ Game development should always check if using game-dev skills would help the com
 - Nothing (coins, glory, popups, tips) flies or sits over panel text. No tips on boss stages or over the gate.
 
 ### Typography
-- Calm, never in your face. One named type scale (font sizes as % of game width) in one place, `TYPE` in `view.js`; no ad-hoc sizes.
+- Calm, never in your face. One named type scale (font + whole-number scale) in one place, `TYPE` in `view.js`; no ad-hoc sizes.
+- All text is baked letters (`PixText`, baked by `tools/bake-art.js`). Never browser canvas text or per-pixel work while the game runs: it is slow and breaks on phones.
 - Two fonts at most: Jersey for STAGE, currencies, titles, tabs and banners; m6x11 (16 px, or 32) for everything else.
 - Hierarchy through size, weight and a muted secondary colour; title and stat line close in size.
 - Outlines only on text drawn over the arena. Exception: labels on moving bars (crowd, boss, HP) may have a thin outline.

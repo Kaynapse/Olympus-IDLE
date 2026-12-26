@@ -3,26 +3,62 @@
 const W = CFG.W, HC = CFG.hero, AH = CFG.arena.h, AY = 78;
 const HP_Y = AY + AH, INFO_Y = HP_Y + 32, TAB_Y = INFO_Y + 38, LIST_Y = TAB_Y + 48, LIST_X = 26, LIST_W = 488, PITCH = 64, NAME_Y = 16, VAL_Y = 36, BOSS_H = 6, CROWD_Y = 36, CROWD_H = 40, BUY_W = 170, BUY_H = 44, BUY_X = LIST_W - BUY_W - 6;   // every buy button has the same size
 const INK = '#2b1d1a', CREAM = '#f4ecd4', GOLD = '#f2d27a', DIM = '#4e3426', MUTED = '#6a5442', LIME = '#c8e08a', ROSE = '#ffb09a';
-// THE TYPE SCALE. Every text on the panel, the top bars and the windows uses one of these: [share of the game's width, font].
-// The size snaps to a whole multiple of the font's native size, so every letter keeps its exact pixels. No outlines here: those are for words over the arena and labels on a moving bar.
+// THE TYPE SCALE. Every text in the game uses one of these: [font, whole-number scale, outline in letter pixels (only drawn where asked for)].
+// The letters are pictures on the art sheet, baked at the font's own size: j10, j15 and j20 have capitals of 10, 15 and 20 px, small has 11. In % of the game's width: currency 6.3, header 5, small 3.
 const TYPE = {
-  currency: [0.063, 'j20'],   // gold, glory
-  header:   [0.05, 'j15'],    // STAGE N, window titles
-  rowTitle: [0.05, 'j15'],
-  tab:      [0.05, 'j15'],
-  buy:      [0.03, 'small'],   // every button
-  rowText:  [0.03, 'small'],   // stat lines, rewards, levels
-  bar:      [0.03, 'small'],   // labels on the boss, crowd and health bars
+  currency: ['j20', 1],     // gold, glory
+  header:   ['j15', 1],     // STAGE N, window titles
+  rowTitle: ['j15', 1],
+  tab:      ['j15', 1],
+  buy:      ['small', 1],   // every button
+  rowText:  ['small', 1],   // stat lines, rewards, levels
+  bar:      ['small', 1, 1],   // labels on the boss, crowd and health bars
+  // words over the arena: small, middle, big, huge. The big ones are drawn double, so they match the 2 px squares of the art
+  20: ['j10', 1, 2], 30: ['j15', 1, 2], 40: ['j10', 2, 2], 50: ['j15', 2, 3],
 };
-// words over the arena: small, middle, big, huge. The big ones are drawn double, so they match the 2 px squares of the art
-const ARENA = { 20: [1, 'j10'], 30: [1, 'j15'], 40: [2, 'j10'], 50: [2, 'j15'] };
-// native = the size where one pixel of the letter is one game pixel, read from the font files (capitals are then exactly 10, 15 and 20 px tall)
-const FACE = { j10: ['Jersey 10', 56 / 3], j15: ['Jersey 15', 27], j20: ['Jersey 20', 34], small: ['m6x11', 16, 1] };   // the last number: extra space between letters, one pixel of the font
-const FONT = (k) => { const [q, f] = TYPE[k] || ARENA[k], [name, native, gap] = FACE[f], n = TYPE[k] ? Math.max(1, Math.round(W * q / native)) : q; return { fontFamily: `"${name}", "Courier New", monospace`, fontSize: n * native + 'px', letterSpacing: n * (gap || 0) }; };
-// Text that always sits on whole pixels
-class HardText extends Phaser.GameObjects.Text {
-  updateDisplayOrigin() { this._displayOriginX = Math.round(this.originX * this.width); this._displayOriginY = Math.round(this.originY * this.height) - (this.style?.fontFamily.includes('m6x11') ? 2 : 0); return this; }   // m6x11 sits 2 px high in its box
+const drawLetters = Phaser.GameObjects.BitmapText.prototype.renderWebGL;
+// Text made of baked letters: always on whole pixels, always a whole-number scale, and changing it costs no new picture
+class PixText extends Phaser.GameObjects.BitmapText {
+  constructor(scene, x, y, s, type, color, ox, oy, line) {
+    super(scene, x, y, TYPE[type][0], s, TYPE[type][1], ox === 0.5 ? 1 : ox ? 2 : 0);
+    this.outlined = line; this.y0 = y; this.up = 0;
+    this.face(type).setColor(color).setOrigin(ox, oy);
+  }
+  face(type) {
+    if (this.type0 === type) return this;
+    const [font, n, line] = TYPE[this.type0 = type];
+    this.font = font; this.fontData = this.scene.cache.bitmapFont.get(font).data; this.n = n; this.line = this.outlined ? line : 0;
+    return this.setFontSize(n + this.up);
+  }
+  setColor(c) { if (c !== this.color) { this.color = c; this.setTint(parseInt(c.slice(1), 16)); } return this; }
+  // bump: one scale step bigger while above a half (if it fits the screen). hop: one art pixel higher. Both can be tweened from 1 to 0
+  get bump() { return this._bump || 0; }
+  set bump(v) { this._bump = v; const up = v > 0.5 && this.width / (this.n + this.up) * (this.n + 1) < W - 16 ? 1 : 0; if (up !== this.up) { this.up = up; this.setFontSize(this.n + up); } }
+  get hop() { return this._hop || 0; }
+  set hop(v) { this._hop = v; this.y = this.y0 - (v > 0.3 ? 2 : 0); }
+  getTextBounds(round) {
+    const b = super.getTextBounds(round);
+    this._displayOriginX = Math.round(this._displayOriginX); this._displayOriginY = Math.round(this._displayOriginY);
+    if (this._align) for (const q of b.characters) q.x = Math.round(q.x);
+    return b;
+  }
+  // the outline is the same word in fatter letters, drawn first
+  renderWebGL(renderer, t, ctx, matrix) {
+    if (t.line) {
+      const b = t.getTextBounds(false), chars = b.characters, color = t.tintTopLeft;
+      if (t.lineOf !== chars) { const fat = t.fontData.lines[t.line], n = t.fontSize; t.lineOf = chars; t.fat = chars.map((q) => { const g = fat[q.code] || q.glyph; return { ...q, glyph: g, x: q.x + (g.xOffset - q.glyph.xOffset) * n, y: q.y + (g.yOffset - q.glyph.yOffset) * n, w: g.width * n, h: g.height * n }; }); }
+      b.characters = t.fat; t.setTint(0x2b1d1a);
+      drawLetters(renderer, t, ctx, matrix);
+      b.characters = chars; t.setTint(color);
+    }
+    drawLetters(renderer, t, ctx, matrix);
+  }
 }
+// the baked letters in the form Phaser wants
+const addFonts = (cache) => {
+  const { width: w, height: h } = SHEET, glyphs = (set) => Object.fromEntries(Object.entries(set).map(([c, [x, y, gw, gh, l, t, adv]]) => [c, { x, y, width: gw, height: gh, centerX: gw >> 1, centerY: gh >> 1, xOffset: l, yOffset: t, xAdvance: adv, data: {}, kerning: {}, u0: x / w, v0: 1 - y / h, u1: (x + gw) / w, v1: 1 - (y + gh) / h }]));
+  for (const [k, f] of Object.entries(ART.fonts)) cache.add(k, { data: { font: k, size: 1, lineHeight: f.h, chars: glyphs(f.g), lines: Object.fromEntries(Object.entries(f.o).map(([r, set]) => [r, glyphs(set)])) }, texture: 'art', frame: '__BASE' });
+};
 const LOOK = { walker: 'foe', runner: 'run', brute: 'giant', head: 'head' };
 const roman = (n) => [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']].reduce((s, [v, c]) => { while (n >= v) { s += c; n -= v; } return s; }, '');
 // normal capitals in lists: this font's capital K looks like an H
@@ -41,9 +77,8 @@ Object.assign(Play.prototype, {
   // ---------- building blocks ----------
   pic(parent, x, y, frame, scale = 2) { const i = this.add.image(x, y, 'art', frame).setScale(scale); parent?.add(i); return i; },
   px(parent, x, y, w, h, color, alpha = 1) { const i = this.add.image(x, y, 'art', 'px').setOrigin(0).setScale(w, h).setTint(color).setAlpha(alpha); parent?.add(i); return i; },
-  txt(parent, x, y, s, size, color, ox = 0, oy = 0.5, line = 0) {
-    const t = this.add.existing(new HardText(this, Math.round(x), Math.round(y), s, { ...FONT(size), color, stroke: INK, strokeThickness: line, align: ox === 0.5 ? 'center' : ox ? 'right' : 'left' })).setOrigin(ox, oy);
-    t.face = (k) => { if (size !== k) { const f = FONT(size = k); t.setFont(f).setLetterSpacing(f.letterSpacing); } return t; };
+  txt(parent, x, y, s, size, color, ox = 0, oy = 0.5, line = false) {
+    const t = this.add.existing(new PixText(this, Math.round(x), Math.round(y), s, size, color, ox, oy, line));
     parent?.add(t);
     return t;
   },
@@ -80,6 +115,7 @@ Object.assign(Play.prototype, {
 
   // ---------- setup ----------
   create() {
+    if (!this.cache.bitmapFont.exists('j10')) addFonts(this.cache.bitmapFont);
     if (!this.textures.exists('art')) this.textures.addAtlas('art', SHEET, { frames: Object.fromEntries(Object.entries(ART.map).map(([k, [x, y, w, h, l, t, fw, fh]]) => [k, { frame: { x, y, w, h }, rotated: false, trimmed: true, spriteSourceSize: { x: l, y: t, w, h }, sourceSize: { w: fw, h: fh } }])) });
     if (matchMedia('(prefers-reduced-motion: reduce)').matches && !loadSave().opt) Object.assign(this.S.opt, { shake: 0.4, flash: 0 });
     this.flying = { grain: 0, stone: 0, den: 0 };   // collected but still in the air: hidden from the counters
@@ -195,7 +231,7 @@ Object.assign(Play.prototype, {
     this.killTxt = this.txt(g, W - 12, 13, '', 'rowText', CREAM, 1);
     this.prog = this.bar(g, 150, 25, 240, 10, 'gold'); this.prog.ghost.setAlpha(0);
     this.bossBar = this.bar(g, 4, 24, W - 8, 16, 'boss');   // on boss stages: his health instead of the kill line
-    this.bossTxt = this.txt(g, W / 2, 31, '', 'bar', '#ffffff', 0.5, 0.5, 2);
+    this.bossTxt = this.txt(g, W / 2, 31, '', 'bar', '#ffffff', 0.5, 0.5, true);
     g.add(c);
     // the crowd bar: a marker per tier, the gold bonus at its end, a streak badge that only shows when it pays
     const b = this.crowdBar = this.bar(c, 4, CROWD_Y, W - 8, CROWD_H, 'bronze'), y = CROWD_Y + 2, h = CROWD_H - 4, mid = CROWD_Y + CROWD_H / 2; b.ghost.setAlpha(0);
@@ -203,8 +239,8 @@ Object.assign(Play.prototype, {
     this.shine = this.px(c, 6, y, 32, h, 0xfff6d8, 0.3).setVisible(false);
     this.crowdGlow = this.px(c, 6, y, W - 12, h, 0xfff6d8, 0);
     this.marks = CFG.hype.tiers.slice(0, -1).map((t) => { const x = 6 + Math.round((W - 12) * t / 200) * 2; return [this.px(c, x - 4, y, 8, h, 0x2b1d1a), this.px(c, x - 2, y, 4, h, 0xffffff)]; });
-    this.hypeTxt = this.txt(c, 20, mid - 1, '', 'bar', CREAM, 0, 0.5, 2);
-    this.bonusTxt = this.txt(c, W - 20, mid - 1, '', 'bar', GOLD, 1, 0.5, 2);
+    this.hypeTxt = this.txt(c, 20, mid - 1, '', 'bar', CREAM, 0, 0.5, true);
+    this.bonusTxt = this.txt(c, W - 20, mid - 1, '', 'bar', GOLD, 1, 0.5, true);
     this.bonusPic = this.pic(c, 0, mid, 'coin_0');
     this.badge = [this.plate(c, 288, mid - 13, 94, 28, 'red'), this.txt(c, 335, mid - 2, '', 'bar', CREAM, 0.5)];
     this.tierWas = 0; this.tierFlash = 0;
@@ -255,13 +291,13 @@ Object.assign(Play.prototype, {
 
     // words and numbers don't shake, so they stay readable
     const o = this.over = this.add.container(0, AY).setDepth(8);
-    this.nums = Array.from({ length: 30 }, () => this.txt(o, 0, 0, '', 20, CREAM, 0.5, 0.5, 4).setVisible(false));
-    this.bannerTxt = this.txt(o, W / 2, 160, '', 40, CREAM, 0.5, 0.5, 6).setAlpha(0);
+    this.nums = Array.from({ length: 30 }, () => this.txt(o, 0, 0, '', 20, CREAM, 0.5, 0.5, true).setVisible(false));
+    this.bannerTxt = this.txt(o, W / 2, 160, '', 40, CREAM, 0.5, 0.5, true).setAlpha(0);
     this.lost = this.add.container(0, 0).setAlpha(0); o.add(this.lost);
     this.lostBg = this.plate(this.lost, 60, 6, W - 120, 80, 'dark');
     this.lostTxt = [this.txt(this.lost, W / 2, 24, '', 30, '#ffb09a', 0.5), this.txt(this.lost, W / 2, 40, '', 20, CREAM, 0.5, 0)];
-    this.trialTxt = this.txt(o, W / 2, 62, '', 30, '#e8d4ff', 0.5, 0.5, 4);
-    this.dbg = this.txt(o, 8, AH - 14, '', 20, '#e6d6ac', 0, 0.5, 4);
+    this.trialTxt = this.txt(o, W / 2, 62, '', 30, '#e8d4ff', 0.5, 0.5, true);
+    this.dbg = this.txt(o, 8, AH - 14, '', 20, '#e6d6ac', 0, 0.5, true);
   },
 
   // ---------- touch: rows act when you let go, so a scroll never buys anything ----------
@@ -350,7 +386,7 @@ Object.assign(Play.prototype, {
     this.tweens.killTweensOf(r.flash);
     r.flash.setAlpha(this.S.opt.flash ? auto ? 0.45 : 0.75 : 0.25); this.tweens.add({ targets: r.flash, alpha: 0, duration: 260 });
     this.tweens.killTweensOf(r.val);
-    r.val.setScale(1.18); this.tweens.add({ targets: r.val, scale: 1, duration: 220, ease: 'Back.easeOut' });
+    r.val.hop = 1; this.tweens.add({ targets: r.val, hop: 0, duration: 160 });
     if (!auto) { this.buzz(14); for (let i = 0; i < 7; i++) this.spark(r.L.c, r.btn.x + rnd(10, r.btn.w - 10), r.y + 14, i % 3 ? 0xf2d27a : 0xfff6d8); }
   },
   fxBuy(k, auto) {
@@ -464,12 +500,12 @@ Object.assign(Play.prototype, {
   },
   fxGlory(n) {
     // rises where the last enemy fell, then flies to the counter like gold does
-    const pop = () => { this.tweens.killTweensOf(this.gloryTxt); this.gloryTxt.setScale(1.3); this.tweens.add({ targets: this.gloryTxt, scale: 1, duration: 300, ease: 'Back.easeOut' }); };
+    const pop = () => { this.tweens.killTweensOf(this.gloryTxt); this.gloryTxt.hop = 1; this.tweens.add({ targets: this.gloryTxt, hop: 0, duration: 200 }); };
     if (this.air > 6) return pop();
     this.air++;
     const k = this.lastKill || HC, up = (this.gloryUp = ((this.gloryUp || 0) + 1) % 3) * 30, x = clamp(k.x, 130, W - 130), y = AY + clamp(k.y - 20, 160, AH - 60) - up;
     const c = this.add.container(x, y); this.gFly.add(c);
-    this.txt(c, 12, 0, '+' + fmt(+n.toFixed(1)), 30, '#f0a080', 0.5, 0.5, 6); this.pic(c, -30, 0, 's_laurel');
+    this.txt(c, 12, 0, '+' + fmt(+n.toFixed(1)), 30, '#f0a080', 0.5, 0.5, true); this.pic(c, -30, 0, 's_laurel');
     this.tweens.chain({ targets: c, tweens: [{ y: y - 26, duration: 200, ease: 'Quad.easeOut' }, { x: this.gloryPic.x + 30, y: this.gloryPic.y, duration: 380, ease: 'Cubic.easeIn', onComplete: () => { c.destroy(); this.air--; pop(); } }] });
   },
   petals(n) { for (let i = 0; i < n; i++) this.bit(rnd(0, W), rnd(-60, 120), rnd(-30, 30), rnd(60, 150), rnd(1.2, 2.4), [0xac4430, 0xd06c4a, 0xece2c4, 0xf2d27a][i % 4], 4, 20); },
@@ -489,7 +525,7 @@ Object.assign(Play.prototype, {
     if (big > n.big) { n.big = big; this.numLook(n.t, big, color); }
     if (crit) n.t.pop = 0;
   },
-  numLook(t, big, color) { t.face([20, 30, 40][big]).setColor(color || (big ? GOLD : '#ffffff')).setStroke(INK, [4, 4, 8][big]); },
+  numLook(t, big, color) { t.face([20, 30, 40][big]).setColor(color || (big ? GOLD : '#ffffff')); },
   // words use this too; they always show. At most 25 at once: the oldest fades out early
   number(x, y, s, big, color) {
     const live = this.nums.filter((q) => q.visible && q.age < q.life - 0.12).sort((p, q) => q.age - p.age);
@@ -500,7 +536,7 @@ Object.assign(Play.prototype, {
     // fans out to the first free spot next to numbers that are still fresh
     const w = s.length * [11, 17, 22][big], near = this.nums.filter((q) => q !== t && q.visible && q.age < 0.6);
     let px = x; for (const [dx, dy] of FAN) { const a = clamp(x + dx + rnd(-4, 4), 40, W - 40), b = Math.max(40, t.y0 + dy); px = a; if (!near.some((q) => Math.abs(q.x - a) < (q.wide + w) / 2 && Math.abs(q.y - b) < 22)) { t.y0 = b; break; } }
-    t.wide = w; t.setText(s).setPosition(Math.round(px), t.y0).setVisible(true).setAlpha(1).setScale(big ? 0.5 : 1);
+    t.wide = w; t.setText(s).setPosition(Math.round(px), t.y0).setVisible(true).setAlpha(1);
     return t;
   },
   drawNumbers(dt) {
@@ -508,7 +544,8 @@ Object.assign(Play.prototype, {
       if ((t.age += dt) >= t.life) { t.setVisible(false); continue; }
       t.pop = Math.min(1, t.pop + dt * 6);
       const q = Math.min(1, t.age / 0.8);
-      t.setScale(t.pop < 1 ? Phaser.Math.Easing.Back.Out(t.pop) * 0.5 + 0.5 : 1).setAlpha(Math.min(1, (t.life - t.age) / 0.25)).y = t.y0 - Math.round(t.rise * q * (2 - q));
+      t.bump = t.pop < 0.5 ? 1 : 0;
+      t.setAlpha(Math.min(1, (t.life - t.age) / 0.25)).y = t.y0 - Math.round(t.rise * q * (2 - q));
     }
   },
   coin(x, y, amount, delay) {
@@ -528,11 +565,11 @@ Object.assign(Play.prototype, {
   },
   // one reusable text per kind, so a 5-kill swing doesn't stack five labels
   cheer(kind, s, x, y, size, color, hold) {
-    const t = this.cheers[kind] || (this.cheers[kind] = this.txt(this.over, x, y, '', size, color, 0.5, 0.5, 6));
+    const t = this.cheers[kind] || (this.cheers[kind] = this.txt(this.over, x, y, '', size, color, 0.5, 0.5, true));
     this.tweens.killTweensOf(t);
     this.over.bringToTop(t);
-    t.setText(s).face(size).setColor(color).setPosition(x, y).setAlpha(1).setScale(0.4);
-    this.tweens.add({ targets: t, scale: 1, duration: 200, ease: 'Back.easeOut' });
+    t.setText(s).face(size).setColor(color).setPosition(x, y).setAlpha(1).bump = 1;
+    this.tweens.add({ targets: t, bump: 0, duration: 160 });
     this.tweens.add({ targets: t, alpha: 0, delay: 200 + hold, duration: 250 });
     if (kind === 'roar') { this.petals(60); this.buzz([20, 30, 20]); }
     if (kind === 'slain' || kind === 'trialWon') { this.party = 3; this.petals(60); }
@@ -540,8 +577,8 @@ Object.assign(Play.prototype, {
   banner(s, color, size, hold) {
     const t = this.bannerTxt;
     this.tweens.killTweensOf(t);
-    t.setText(s).setColor(color).face(size).setStroke(INK, size > 40 ? 12 : 6).setAlpha(1).setScale(0.3);
-    this.tweens.add({ targets: t, scale: 1, duration: 260, ease: 'Back.easeOut' });
+    t.setText(s).setColor(color).face(size).setAlpha(1).bump = 1;
+    this.tweens.add({ targets: t, bump: 0, duration: 200 });
     this.tweens.add({ targets: t, alpha: 0, delay: 260 + hold, duration: 200 });
   },
   // a short note at the top of the arena, clear of the fight, gone after 2.5 s
@@ -960,8 +997,8 @@ Object.assign(Play.prototype, {
     this.tierWas = S.tier; this.tierFlash = Math.max(0, this.tierFlash - rdt * 2.5);
     this.crowdGlow.setAlpha(Math.max(this.tierFlash * (S.opt.flash ? 0.8 : 0.3), S.hypePulse * 0.3)).setScale(Math.max(2, (W - 12) * (this.tierFlash > 0 ? 1 : S.hype / 100)), CROWD_H - 4);
     this.marks.forEach((m, i) => { for (const q of m) q.setVisible(!roar && !losing); m[1].setTint(S.tier > i ? 0xfff0c0 : 0x8a6a44); });
-    this.bonusTxt.setText('x' + this.hypeMult(S.tier).toFixed(1)).setScale(1 + Math.max(this.tierFlash * 0.3, S.hypePulse * 0.1));
-    this.bonusPic.x = W - 36 - Math.ceil(this.bonusTxt.displayWidth / 2) * 2;
+    this.bonusTxt.setText('x' + this.hypeMult(S.tier).toFixed(1)).hop = this.tierFlash;
+    this.bonusPic.x = W - 36 - Math.ceil(this.bonusTxt.width / 2) * 2;
     const streak = S.streak >= H.streakMin && !roar && !losing;
     for (const q of this.badge) q.setVisible(streak);
     if (streak) this.badge[1].setText('Streak ' + S.streak);
@@ -993,7 +1030,7 @@ Object.assign(Play.prototype, {
     for (const q of this.topLow) q.y = Math.round(this.topY / 2) * 2;
     // counters
     this.coinPop = Math.max(0, (this.coinPop || 0) - rdt * 7); this.goldRed = Math.max(0, (this.goldRed || 0) - rdt); this.resRed = Math.max(0, (this.resRed || 0) - rdt);
-    this.goldTxt.setScale(1 + this.coinPop * 0.14).setColor(this.goldRed > 0 ? '#ff8a70' : GOLD).x = LIST_X + 36 + (this.goldRed > 0 ? Math.round(Math.sin(this.clock * 60) * 3) : 0);
+    this.goldTxt.hop = this.coinPop; this.goldTxt.setColor(this.goldRed > 0 ? '#ff8a70' : GOLD).x = LIST_X + 36 + (this.goldRed > 0 ? Math.round(Math.sin(this.clock * 60) * 3) : 0);
     this.coinPic.setScale(2 + this.coinPop * 0.7);
     this.resLine.x = this.resRed > 0 ? Math.round(Math.sin(this.clock * 60) * 3) : 0;
   },
@@ -1043,11 +1080,10 @@ Object.assign(Play.prototype, {
   },
 });
 
-// ---------- start, once the art and the font are ready (without the font after 3 s) ----------
+// ---------- start, once the art is ready ----------
 const SHEET = new Image();
 let GAME;
-SHEET.onload = async () => {
-  await Promise.race([Promise.all(Object.values(FACE).map(([name, native]) => document.fonts.load(`${native}px "${name}"`))).catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
+SHEET.onload = () => {
   CFG.H = fitH();
   GAME = new Phaser.Game({ type: Phaser.AUTO, parent: 'game', width: W, height: CFG.H, backgroundColor: '#2b1d1a', pixelArt: true, roundPixels: true, input: { activePointers: 2 }, scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH }, scene: [Play] });
 };

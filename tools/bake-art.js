@@ -228,6 +228,31 @@ for (let row = 0; row < 7; row++) {
   }
 }
 
+// ---------- letters: every font at its own pixel size, white (the game colours them), plus a fatter copy per outline that is drawn underneath ----------
+// file, font units per pixel, line height, where the letters stand in that line, extra space between letters, outlines in pixels
+const FONTS = { j10: ['Jersey10', 75, 17, 15, 0, [2]], j15: ['Jersey15', 50, 24, 20, 0, [2, 3]], j20: ['Jersey20', 38, 30, 25, 0, []], small: ['m6x11', 64, 15, 14, 1, [1]] };
+const fonts = {}, letters = {};
+// two letters are changed so nothing looks alike: Jersey's l gets a foot (it was the same as I), and the small O is one pixel wider than 0
+const apart = (k, ch, q) => {
+  const xs = q.on.map((o) => o[0]), x1 = Math.max(...xs), w = x1 - Math.min(...xs) + 1;
+  if (ch === 'l' && k !== 'small') { for (let y = 0; y < w; y++) for (let x = 1; x < w; x++) q.on.push([x1 + x, y]); q.adv += w - 1; }
+  if (ch === 'O' && k === 'small') { const mid = x1 - (w >> 1); q.on = q.on.flatMap(([x, y]) => x < mid ? [[x, y]] : x > mid ? [[x + 1, y]] : [[x, y], [x + 1, y]]); q.adv++; }
+  return q;
+};
+for (const [k, [file, unit, h, base, gap, lines]] of Object.entries(FONTS)) {
+  const read = require('./art/font.js')(path.join(__dirname, '..', 'fonts', file + '.ttf'), unit);
+  fonts[k] = { h, g: {}, o: Object.fromEntries(lines.map((r) => [r, {}])) };
+  for (let c = 32; c < 127; c++) {
+    const ch = String.fromCharCode(c), { on, adv } = apart(k, ch, read(ch));
+    fonts[k].g[c] = [0, 0, 0, 0, 0, 0, adv + gap];
+    if (on.length) for (const r of [0, ...lines]) {
+      const xs = on.map((q) => q[0]), ys = on.map((q) => base - 1 - q[1]), x0 = Math.min(...xs) - r, y0 = Math.min(...ys) - r, p = new Px(Math.max(...xs) + r + 1 - x0, Math.max(...ys) + r + 1 - y0);
+      xs.forEach((x, i) => { for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) if (a * a + b * b <= (r + 0.5) ** 2) p.set(x + a - x0, ys[i] + b - y0, '#ffffff'); });
+      add(`${k}/${r}/${c}`, p); letters[`${k}/${r}/${c}`] = [x0, y0, adv + gap];
+    }
+  }
+}
+
 // ---------- pack: trim the empty edges, then fill shelves, tallest first ----------
 const W = 1024, map = {}, items = Object.entries(frames).map(([name, p]) => {
   let x0 = p.w, y0 = p.h, x1 = -1, y1 = -1;
@@ -241,9 +266,10 @@ for (const f of items) { if (X + f.w + 1 > W) { X = 1; Y += row + 1; row = 0; } 
 const sheet = new Px(W, Y + row + 1);
 for (const { name, p, x0, y0, w, h, X, Y } of items) {
   for (let j = 0; j < h; j++) sheet.d.set(p.d.subarray(((y0 + j) * p.w + x0) * 4, ((y0 + j) * p.w + x0 + w) * 4), ((Y + j) * W + X) * 4);
-  map[name] = [X, Y, w, h, x0, y0, p.w, p.h];
+  if (letters[name]) { const [k, r, c] = name.split('/'), [l, t, adv] = letters[name]; (+r ? fonts[k].o[r] : fonts[k].g)[c] = [X, Y, w, h, l + x0, t + y0, adv]; }
+  else map[name] = [X, Y, w, h, x0, y0, p.w, p.h];
 }
 const file = png(sheet);
-fs.writeFileSync(path.join(__dirname, '..', 'art.js'), '// Made by tools/bake-art.js. Do not edit.\nconst ART = { img: "data:image/png;base64,' + file.toString('base64') + '",\nturns: ' + JSON.stringify(Object.fromEntries(Object.entries(WHO).map(([k, v]) => [k, v[2]]))) + ',\nfans: ' + JSON.stringify(fans) + ',\n// name: x, y, width, height on the sheet, then the trimmed left and top edge and the full size\nmap: ' + JSON.stringify(map) + ' };\n');
+fs.writeFileSync(path.join(__dirname, '..', 'art.js'), '// Made by tools/bake-art.js. Do not edit.\nconst ART = { img: "data:image/png;base64,' + file.toString('base64') + '",\nturns: ' + JSON.stringify(Object.fromEntries(Object.entries(WHO).map(([k, v]) => [k, v[2]]))) + ',\n// letters by code: x, y, width, height on the sheet, left, top, step to the next letter. h = line height, o = the outlines\nfonts: ' + JSON.stringify(fonts) + ',\nfans: ' + JSON.stringify(fans) + ',\n// name: x, y, width, height on the sheet, then the trimmed left and top edge and the full size\nmap: ' + JSON.stringify(map) + ' };\n');
 if (process.argv[2]) fs.writeFileSync(process.argv[2], file);
 console.log(items.length + ' pictures, sheet ' + W + 'x' + sheet.h + ', ' + Math.round(file.length / 1024) + ' KB, ' + fans.length + ' fans');
