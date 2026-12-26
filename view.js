@@ -3,19 +3,39 @@
 const W = CFG.W, HC = CFG.hero, AH = CFG.arena.h, AY = 78;
 const HP_Y = AY + AH, INFO_Y = HP_Y + 32, TAB_Y = INFO_Y + 38, LIST_Y = TAB_Y + 48, LIST_X = 26, LIST_W = 488, PITCH = 64, NAME_Y = 16, VAL_Y = 36, BOSS_H = 4, BUY_W = 170, BUY_H = 44, BUY_X = LIST_W - BUY_W - 6;   // every buy button has the same size
 const INK = '#2b1d1a', CREAM = '#f4ecd4', GOLD = '#f2d27a', DIM = '#4e3426', MUTED = '#6a5442', LIME = '#c8e08a', ROSE = '#ffb09a';
-// THE TYPE SCALE. Every text on the panel, the top bars and the windows uses one of these: [share of the game's width, cut of the font].
-// The cut sets the weight: 15 is bold, 20 is regular. No outlines here, those are for words over the arena and labels on a moving bar.
+// THE TYPE SCALE. Every text on the panel, the top bars and the windows uses one of these: [share of the game's width, font].
+// The size snaps to a whole multiple of the font's native size, so every letter keeps its exact pixels. No outlines here: those are for words over the arena and labels on a moving bar.
 const TYPE = {
-  currency: [0.06, 15],    // gold, glory
-  header:   [0.04, 15],    // STAGE N, window titles
-  rowTitle: [0.04, 20],
-  tab:      [0.037, 20],   // 20 px: this cut is sharpest there
-  buy:      [0.037, 20],   // every button
-  rowText:  [0.034, 20],   // stat lines, rewards, levels
-  bar:      [0.032, 20],   // labels on the boss, crowd and health bars
+  currency: [0.063, 'j20'],   // gold, glory
+  header:   [0.05, 'j15'],    // STAGE N, window titles
+  rowTitle: [0.05, 'j15'],
+  tab:      [0.05, 'j15'],
+  buy:      [0.035, 'j10'],   // every button
+  rowText:  [0.035, 'j10'],   // stat lines, rewards, levels
+  bar:      [0.035, 'j10'],   // labels on the boss, crowd and health bars
 };
-// words over the arena use plain sizes instead: 20, 30, 40 or 50, each with its own cut, so they match the 2 px squares of the art
-const FONT = (k) => { const [n, cut] = TYPE[k] ? [Math.round(W * TYPE[k][0]), TYPE[k][1]] : [k, k / 2]; return { fontFamily: `"Jersey ${cut}", "Courier New", monospace`, fontSize: n + 'px' }; };
+// words over the arena: small, middle, big, huge. The big ones are drawn double, so they match the 2 px squares of the art
+const ARENA = { 20: [1, 'j10'], 30: [1, 'j15'], 40: [2, 'j10'], 50: [2, 'j15'] };
+// native = the size where one pixel of the letter is one game pixel, read from the font files (capitals are then exactly 10, 15 and 20 px tall)
+const FACE = { j10: ['Jersey 10', 56 / 3], j15: ['Jersey 15', 27], j20: ['Jersey 20', 34] };
+const FONT = (k) => { const [q, f] = TYPE[k] || ARENA[k], [name, native] = FACE[f], n = TYPE[k] ? Math.max(1, Math.round(W * q / native)) : q; return { fontFamily: `"${name}", "Courier New", monospace`, fontSize: n * native + 'px' }; };
+// Browsers always soften text. This makes every pixel fully letter, fully outline or fully empty, and keeps the text on whole pixels
+class HardText extends Phaser.GameObjects.Text {
+  updateDisplayOrigin() { this._displayOriginX = Math.round(this.originX * this.width); this._displayOriginY = Math.round(this.originY * this.height); return this; }
+  updateText() {
+    super.updateText();
+    const c = this.canvas, img = this.context.getImageData(0, 0, c.width, c.height), d = img.data, rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    const a = rgb(this.style.color), b = this.style.strokeThickness ? rgb(this.style.stroke) : a, far = (i, q) => Math.abs(d[i] - q[0]) + Math.abs(d[i + 1] - q[1]) + Math.abs(d[i + 2] - q[2]);
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 180) {   // 180 gives exactly the pixels of the font, for light and dark text; lower and light letters grow together
+        d[i + 3] = 0; continue; }
+      const q = far(i, a) <= far(i, b) * 0.43 ? a : b; d[i] = q[0]; d[i + 1] = q[1]; d[i + 2] = q[2]; d[i + 3] = 255;
+    }
+    this.context.putImageData(img, 0, 0);
+    const src = this.frame.source; if (this.renderer?.gl) src.glTexture = this.renderer.canvasToTexture(c, src.glTexture, true);
+    return this;
+  }
+}
 const LOOK = { walker: 'foe', runner: 'run', brute: 'giant', head: 'head' };
 const roman = (n) => [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']].reduce((s, [v, c]) => { while (n >= v) { s += c; n -= v; } return s; }, '');
 // normal capitals in lists: this font's capital K looks like an H
@@ -35,7 +55,7 @@ Object.assign(Play.prototype, {
   pic(parent, x, y, frame, scale = 2) { const i = this.add.image(x, y, 'art', frame).setScale(scale); parent?.add(i); return i; },
   px(parent, x, y, w, h, color, alpha = 1) { const i = this.add.image(x, y, 'art', 'px').setOrigin(0).setScale(w, h).setTint(color).setAlpha(alpha); parent?.add(i); return i; },
   txt(parent, x, y, s, size, color, ox = 0, oy = 0.5, line = 0) {
-    const t = this.add.text(x, y, s, { ...FONT(size), color, stroke: INK, strokeThickness: line, align: ox === 0.5 ? 'center' : ox ? 'right' : 'left' }).setOrigin(ox, oy);
+    const t = this.add.existing(new HardText(this, Math.round(x), Math.round(y), s, { ...FONT(size), color, stroke: INK, strokeThickness: line, align: ox === 0.5 ? 'center' : ox ? 'right' : 'left' })).setOrigin(ox, oy);
     t.face = (k) => { if (size !== k) t.setFont(FONT(size = k)); return t; };
     parent?.add(t);
     return t;
@@ -1042,8 +1062,8 @@ Object.assign(Play.prototype, {
 const SHEET = new Image();
 let GAME;
 SHEET.onload = async () => {
-  await Promise.race([Promise.all([20, 30, 40, 50].map((s) => document.fonts.load(`${s}px "Jersey ${s / 2}"`))).catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
+  await Promise.race([Promise.all(Object.values(FACE).map(([name, native]) => document.fonts.load(`${native}px "${name}"`))).catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
   CFG.H = fitH();
-  GAME = new Phaser.Game({ type: Phaser.AUTO, parent: 'game', width: W, height: CFG.H, backgroundColor: '#2b1d1a', pixelArt: true, input: { activePointers: 2 }, scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH }, scene: [Play] });
+  GAME = new Phaser.Game({ type: Phaser.AUTO, parent: 'game', width: W, height: CFG.H, backgroundColor: '#2b1d1a', pixelArt: true, roundPixels: true, input: { activePointers: 2 }, scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH }, scene: [Play] });
 };
 SHEET.src = ART.img;
