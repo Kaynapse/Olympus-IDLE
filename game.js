@@ -41,7 +41,6 @@ const CFG = {
   // Gold is limited because you can't go back. Beat stage `goal` to win.
   trials: {
     autoEvery: 10, autoShare: 0.5,      // seconds per automatic purchase; it spends at most this share of your gold, until every upgrade is automatic
-    autoPrice: { OFF: 0, LOW: 2, NORMAL: 1, HIGH: 0.5 },   // it buys the cheapest; a priority makes a price look this much higher or lower
     push: { share: 1 / 24, maxS: 300, minS: 30, tick: 0.1 },   // while away the hero really fights: this share of the time, at most maxS seconds (reached after 2 hours), once at least minS have added up
     // hearts = any hit costs one heart, whatever the damage, then pushes everyone back and keeps you safe for heartSafe s
     // drain = crowd bar starts at crowdStart and loses this much a second, + drainPer per stage. Zero loses the trial
@@ -258,8 +257,8 @@ class Play extends Phaser.Scene {
   banned(k) { return !!this.rule().ban?.includes(k) || this.shopClosed(); }
   won(k) { return k in this.S.done; }
   automated() { return Object.entries(CFG.trials.t).filter(([k, t]) => t.auto && this.won(k)).flatMap(([, t]) => t.auto); }
-  autoMode(k) { return this.S.auto[k] || 'NORMAL'; }
-  autos() { return this.automated().filter((k) => this.autoMode(k) !== 'OFF'); }
+  autoOn(k) { return this.S.auto[k] !== 'OFF'; }   // older saves also know LOW and HIGH; those count as on
+  autos() { return this.automated().filter((k) => this.autoOn(k)); }
   isHydra() { return this.S.stage === CFG.hydra.stage && !this.S.trial && this.S.best <= CFG.hydra.stage; }   // gone once you are past it
   romeOpen() { return this.trueBest() > R.openBoss; }
   wave(stage) { const w = this.rule().waves; return w[(stage - 1) % w.length]; }
@@ -787,12 +786,11 @@ class Play extends Phaser.Scene {
     if (bought) this.refresh();
   }
   autoPick() {
-    const S = this.S, price = (k) => this.cost(k) * CFG.trials.autoPrice[this.autoMode(k)];
+    const S = this.S, price = (k) => this.cost(k);   // the cheapest
     return this.autos().filter((k) => UP_BY[k].val(S.lv[k] + 1) !== UP_BY[k].val(S.lv[k])).sort((x, y) => price(x) - price(y))[0];
   }
-  cycleAuto(k) {
-    const m = Object.keys(CFG.trials.autoPrice);
-    this.S.auto[k] = m[(m.indexOf(this.autoMode(k)) + 1) % m.length];
+  switchAuto(k) {
+    this.S.auto[k] = this.autoOn(k) ? 'OFF' : 'ON';
     this.refresh();
     this.saveGame();
   }

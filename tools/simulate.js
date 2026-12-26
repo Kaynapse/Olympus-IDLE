@@ -230,7 +230,7 @@ function check() {
       p.hit(c, 10, 0, false, undefined, 2.5); assert.strictEqual(c.shield, n - 2.5);
       p.hit(c, 10, 0, false, undefined, 99); assert.strictEqual(c.shield, 0);
     },
-    'auto-buy buys one upgrade per interval, by priority, and never when off'() {
+    'auto-buy buys one upgrade per interval, the cheapest first, and never when off'() {
       const p = newGame(), S = p.S, E = CFG.trials.autoEvery, total = () => Object.values(S.lv).reduce((a, b) => a + b);
       for (const k in T) S.done[k] = true;
       S.gold = 1e9;
@@ -239,16 +239,16 @@ function check() {
       for (const k in S.lv) S.auto[k] = 'OFF';
       S.auto.regen = 'HIGH'; for (let i = 0; i < E * 3 / DT; i++) p.autoBuy(DT);
       assert(S.lv.regen >= 3 && total() <= 9);
-      Object.assign(S.lv, { dmg: 0, hp: 0 }); Object.assign(S.auto, { regen: 'OFF', dmg: 'LOW', hp: 'HIGH' });
+      Object.assign(S.lv, { dmg: 9, hp: 0 }); Object.assign(S.auto, { regen: 'OFF', dmg: 'ON', hp: 'ON' });
       assert.strictEqual(p.autoPick(), 'hp');
-      S.auto.dmg = 'HIGH'; S.auto.hp = 'LOW'; assert.strictEqual(p.autoPick(), 'dmg');
+      S.lv.hp = 20; assert.strictEqual(p.autoPick(), 'dmg');
       S.gold = 0; for (let i = 0; i < 100 / DT; i++) p.autoBuy(DT);
       const was = total(); S.gold = 1e9; p.autoBuy(DT); assert.strictEqual(total(), was + 1, 'waiting without gold must not save up purchases');
     },
     'auto-buy only covers upgrades whose trial is won; an old save keeps its off switch'() {
       const get = localStorage.getItem;
       localStorage.getItem = () => JSON.stringify({ best: 60, stage: 60, done: { string: false, giants: true } });
-      try { const p = newGame(); assert.deepStrictEqual(p.autos().sort(), ['hp', 'regen']); p.cycleAuto('critC'); assert(p.autos().includes('critC')); } finally { localStorage.getItem = get; }
+      try { const p = newGame(); assert.deepStrictEqual(p.autos().sort(), ['hp', 'regen']); p.switchAuto('critC'); assert(p.autos().includes('critC')); } finally { localStorage.getItem = get; }
     },
     'the Hydra grows heads, is safe behind them, and pays once'() {
       const p = newGame(), S = p.S, H = CFG.hydra;

@@ -117,7 +117,7 @@ Object.assign(Play.prototype, {
       r.lv = this.txt(H.c, 32, y + 55, '', 20, INK, 0.5);
       r.name = this.txt(H.c, 66, y + 20, nice(u.name), 30, INK); r.val = this.txt(H.c, 66, y + 47, '', 30, DIM);
       r.btn = this.button(H.c, LIST_W - 118, y + 7, 110, 54, 'gold', '', 30, r.act, { list: H, row: r, hold: () => this.canBuy(u.k) });
-      r.auto = this.button(H.c, LIST_W - 214, y + 7, 90, 54, 'blue', '', 30, () => this.cycleAuto(u.k), { list: H });
+      r.auto = this.button(H.c, LIST_W - 162, y + 14, 38, 42, 'gold', 'A', 30, () => this.switchAuto(u.k), { list: H });
       r.auto.show(false);
     });
     const Rm = list('rome', LIST_Y + 30, BK.length);
@@ -251,7 +251,7 @@ Object.assign(Play.prototype, {
     const h = this.tabs.concat(this.menuBtn || []).find(at);
     if (h) return h;
     if (p.y < L.top) return null;
-    for (const r of L.rows) { if (r.auto && !r.auto.hidden && at(r.auto)) return r.auto; if (at({ parent: L.c, x: 0, y: r.y, w: LIST_W, h: r.h })) return r.btn; }
+    for (const r of L.rows) { if (r.auto && !r.auto.hidden && at({ parent: L.c, x: r.auto.x - 8, y: r.y, w: r.auto.w + 12, h: r.h })) return r.auto; if (at({ parent: L.c, x: 0, y: r.y, w: LIST_W, h: r.h })) return r.btn; }
     return null;
   },
   touch(p) {
@@ -564,7 +564,7 @@ Object.assign(Play.prototype, {
     this.goldTxt.setText(fmt(S.gold));
     this.gloryTxt.setText('GLORY ' + fmt(Math.floor(S.glory)));
     this.gloryPic.x = 494 - this.gloryTxt.width - 18;
-    if (auto.length) this.tip('auto', 'Tap the blue button to choose\nwhat gets bought first.');
+    if (auto.length) this.tip('autoA', 'A buys for you. Gold is on, tap it to switch it off.');
     if (UP.some((u) => this.canBuy(u.k))) this.tip('buy', 'Tap an upgrade to buy it.\nHold it to keep buying.');
     const anyBuy = UP.some((u) => this.canBuy(u.k)), anyBuild = BK.some((k) => this.canBuild(k)), anyTrial = !S.trial && Object.entries(CFG.trials.t).some(([k, t]) => !this.won(k) && this.trueBest() > t.at);
     for (const b of this.tabs) {
@@ -588,14 +588,14 @@ Object.assign(Play.prototype, {
   drawHeroList(auto) {
     const S = this.S;
     for (const r of this.lists.hero.rows) {
-      const u = UP_BY[r.k], l = S.lv[r.k], cm = this.metaMul(r.k), cur = u.val(l) * cm, next = u.val(l + 1) * cm, maxed = next === cur, ok = this.canBuy(r.k), mode = this.autoMode(r.k), a = auto.includes(r.k);
+      const u = UP_BY[r.k], l = S.lv[r.k], cm = this.metaMul(r.k), cur = u.val(l) * cm, next = u.val(l + 1) * cm, maxed = next === cur, ok = this.canBuy(r.k), a = auto.includes(r.k);
       this.afford(r, ok);
       r.lv.setText('Lv ' + l);
-      this.fit(r.val, maxed ? u.show(cur) : u.show(cur) + ' > ' + u.show(next), a ? 168 : 262);
+      this.fit(r.val, maxed ? u.show(cur) : u.show(cur) + ' > ' + u.show(next), a ? 220 : 262);
       if (this.banned(r.k)) r.btn.set('grey', this.shopClosed() ? 'CLOSED' : 'SEALED', '#ffd0b0');
       else r.btn.set(ok ? 'gold' : 'grey', maxed ? 'MAX' : fmt(this.cost(r.k)), ok ? INK : '#e4d6b4');
       r.auto.show(a);
-      if (a) r.auto.set({ OFF: 'grey', LOW: 'blue', NORMAL: 'blue', HIGH: 'green' }[mode], 'Auto\n' + nice(mode), mode === 'OFF' ? '#d8c8a8' : CREAM);
+      if (a) { const on = this.autoOn(r.k); r.auto.set(on ? 'gold' : 'grey', 'A', on ? INK : '#c4b08c'); }
     }
   },
   // what a building does now and after the next level
