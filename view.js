@@ -123,13 +123,12 @@ Object.assign(Play.prototype, {
     });
     const Rm = list('rome', LIST_Y + 30, BK.length);
     BK.forEach((k, i) => {
-      const r = row(Rm, i, k, () => this.tapBuild(r)), y = r.y;
+      const r = row(Rm, i, k, () => this.tapBuild(r)), y = r.y, bw = this.bCost(k).length > 1 ? 178 : 118;   // room for two costs side by side
       r.icon = this.pic(Rm.c, 40, y + 34, `h_${k}_0`); r.x0 = 40;
       r.name = this.txt(Rm.c, 80, y + 20, nice(R.b[k].name), 40, INK); r.lv = this.txt(Rm.c, 0, y + 21, '', 30, DIM); r.val = this.txt(Rm.c, 80, y + 48, '', 30, DIM);
       r.lv.x = 80 + r.name.width + 8;
-      r.btn = this.button(Rm.c, LIST_W - 110, y + 6, 102, 52, 'gold', '', 20, r.act, { list: Rm, row: r, hold: () => this.canBuild(k) });
-      r.cost = [0, 1].map(() => ({ s: this.pic(Rm.c, 0, 0, 's_grain'), t: this.txt(Rm.c, 0, 0, '', 20, INK) }));
-      r.btn.extra = r.cost.flatMap((c) => [c.s, c.t]);
+      r.btn = this.button(Rm.c, LIST_W - bw - 8, y + 7, bw, 54, 'gold', '', 30, r.act, { list: Rm, row: r, hold: () => this.canBuild(k) });
+      this.costs(r, Rm.c, 2);
     });
     const T = list('trials', LIST_Y, Object.keys(CFG.trials.t).length);
     Object.entries(CFG.trials.t).forEach(([k, t], i) => {
@@ -635,16 +634,9 @@ Object.assign(Play.prototype, {
       this.afford(r, can);
       r.icon.setFrame(`h_${k}_${this.houseLook(k)}`).setAlpha(l ? 1 : 0.45);
       r.lv.setText(l ? 'Lv ' + l : 'NEW');
-      this.fit(r.val, this.effect(k), 236);
-      r.btn.set(can ? 'gold' : 'grey', locked ? fmt(need) + '\nGLORY' : '', locked ? '#ffc8b0' : INK);
-      r.cost.forEach((c, i) => {
-        const q = locked ? null : costs[i]; c.s.setVisible(!!q); c.t.setVisible(!!q);
-        if (!q) return;
-        const one = costs.length === 1, mid = r.btn.x + r.btn.w / 2, y = r.btn.y + 23 + (one ? 0 : i ? 11 : -10);
-        c.t.setText(fmt(q[1])).setColor(S.res[q[0]] >= q[1] ? (can ? INK : '#f4ecd4') : can ? INK : '#ffb8a0');
-        c.s.setFrame('s_' + q[0]).setScale(2); c.s.x = Math.round(mid - (c.t.width + 24) / 2) + 10; c.t.x = c.s.x + 14;
-        c.s.y0 = y; c.t.y0 = y - 4; for (const o of [c.s, c.t]) o.y = o.y0 + (r.btn.down ? 4 : 0);
-      });
+      this.fit(r.val, this.effect(k), r.btn.x - 86);
+      r.btn.set(can ? 'gold' : 'grey', '');
+      this.price(r, locked ? [['laurel', fmt(need), '#ffc8b0']] : costs.map(([q, n]) => [q, fmt(n), can ? INK : S.res[q] >= n ? '#f4ecd4' : '#ffb8a0']));
     }
   },
   drawTrialList() {
