@@ -117,6 +117,7 @@ Object.assign(Play.prototype, {
       r.lv = this.txt(H.c, 32, y + 55, '', 20, INK, 0.5);
       r.name = this.txt(H.c, 66, y + 20, nice(u.name), 30, INK); r.val = this.txt(H.c, 66, y + 47, '', 30, DIM);
       r.btn = this.button(H.c, LIST_W - 118, y + 7, 110, 54, 'gold', '', 30, r.act, { list: H, row: r, hold: () => this.canBuy(u.k) });
+      this.costs(r, H.c, 1);
       r.auto = this.button(H.c, LIST_W - 162, y + 14, 38, 42, 'gold', 'A', 30, () => this.switchAuto(u.k), { list: H });
       r.auto.show(false);
     });
@@ -585,6 +586,21 @@ Object.assign(Play.prototype, {
     r.bg.wear(ok ? 'b_cream' : 'b_tan');
   },
   fit(t, s, room) { t.face(30).setText(s); if (t.width > room) t.setText(s.replace(' > ', '>')); if (t.width > room) t.face(20).setText(s); return t; },
+  // costs on a buy button: icon and number, next to each other in the middle of it
+  costs(r, parent, n) {
+    r.cost = Array.from({ length: n }, () => ({ s: this.pic(parent, 0, 0, 's_coin').setVisible(false), t: this.txt(parent, 0, 0, '', 30, INK).setVisible(false) }));
+    r.btn.extra = r.cost.flatMap((c) => [c.s, c.t]);
+  },
+  price(r, parts) {
+    const b = r.btn, gap = 10;
+    r.cost.forEach((c, i) => { const q = parts[i]; c.s.setVisible(!!q); c.t.setVisible(!!q); if (q) { c.s.setFrame('s_' + q[0]); c.t.setText(q[1]).setColor(q[2]); c.w = c.s.displayWidth + 3 + c.t.width; } });
+    let x = b.x + b.w / 2 - (r.cost.reduce((a, c, i) => a + (parts[i] ? c.w : 0), 0) + gap * (parts.length - 1)) / 2;
+    r.cost.forEach((c, i) => {
+      if (!parts[i]) return;
+      c.s.x = Math.round(x + c.s.displayWidth / 2); c.t.x = Math.round(x + c.s.displayWidth + 3); x += c.w + gap;
+      c.s.y0 = b.y + b.h / 2 - 4; c.t.y0 = b.y + b.h / 2 - 4; for (const o of [c.s, c.t]) o.y = o.y0 + (b.down ? 4 : 0);
+    });
+  },
   drawHeroList(auto) {
     const S = this.S;
     for (const r of this.lists.hero.rows) {
@@ -593,7 +609,8 @@ Object.assign(Play.prototype, {
       r.lv.setText('Lv ' + l);
       this.fit(r.val, maxed ? u.show(cur) : u.show(cur) + ' > ' + u.show(next), a ? 220 : 262);
       if (this.banned(r.k)) r.btn.set('grey', this.shopClosed() ? 'CLOSED' : 'SEALED', '#ffd0b0');
-      else r.btn.set(ok ? 'gold' : 'grey', maxed ? 'MAX' : fmt(this.cost(r.k)), ok ? INK : '#e4d6b4');
+      else r.btn.set(ok ? 'gold' : 'grey', maxed ? 'MAX' : '', ok ? INK : '#e4d6b4');
+      this.price(r, maxed || this.banned(r.k) ? [] : [['coin', fmt(this.cost(r.k)), ok ? INK : '#e4d6b4']]);
       r.auto.show(a);
       if (a) { const on = this.autoOn(r.k); r.auto.set(on ? 'gold' : 'grey', 'A', on ? INK : '#c4b08c'); }
     }
