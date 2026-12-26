@@ -113,8 +113,8 @@ Object.assign(Play.prototype, {
     const H = list('hero', LIST_Y, UP.length);
     UP.forEach((u, i) => {
       const r = row(H, i, u.k, () => this.tapBuy(r)), y = r.y;
-      r.icon = this.pic(H.c, 34, y + 25, `i_${u.k}_0`); r.x0 = 34;
-      r.lv = this.txt(H.c, 34, y + 55, '', 30, INK, 0.5);
+      r.icon = this.pic(H.c, 34, y + 23, `i_${u.k}_0`); r.x0 = 34;
+      r.lv = this.txt(H.c, 34, y + 56, '', 30, INK, 0.5);
       r.name = this.txt(H.c, 76, y + 20, nice(u.name), 40, INK); r.val = this.txt(H.c, 76, y + 48, '', 30, DIM);
       r.btn = this.button(H.c, LIST_W - 126, y + 7, 118, 54, 'gold', '', 30, r.act, { list: H, row: r, hold: () => this.canBuy(u.k) });
       this.costs(r, H.c, 1);
@@ -123,11 +123,11 @@ Object.assign(Play.prototype, {
     });
     const Rm = list('rome', LIST_Y + 30, BK.length);
     BK.forEach((k, i) => {
-      const r = row(Rm, i, k, () => this.tapBuild(r)), y = r.y, bw = this.bCost(k).length > 1 ? 178 : 118;   // room for two costs side by side
-      r.icon = this.pic(Rm.c, 40, y + 34, `h_${k}_0`); r.x0 = 40;
-      r.name = this.txt(Rm.c, 80, y + 20, nice(R.b[k].name), 40, INK); r.lv = this.txt(Rm.c, 0, y + 21, '', 30, DIM); r.val = this.txt(Rm.c, 80, y + 48, '', 30, DIM);
-      r.lv.x = 80 + r.name.width + 8;
-      r.btn = this.button(Rm.c, LIST_W - bw - 8, y + 7, bw, 54, 'gold', '', 30, r.act, { list: Rm, row: r, hold: () => this.canBuild(k) });
+      const r = row(Rm, i, k, () => this.tapBuild(r)), y = r.y, bw = this.bCost(k).length > 1 ? 178 : 110;   // room for two costs side by side
+      r.icon = this.pic(Rm.c, 36, y + 34, `h_${k}_0`); r.x0 = 36;
+      r.name = this.txt(Rm.c, 72, y + 20, nice(R.b[k].name), 40, INK); r.lv = this.txt(Rm.c, 0, y + 21, '', 30, DIM); r.val = this.txt(Rm.c, 72, y + 48, '', 30, DIM);
+      r.lv.x = 72 + r.name.width + 6;
+      r.btn = this.button(Rm.c, LIST_W - bw - 6, y + 7, bw, 54, 'gold', '', 30, r.act, { list: Rm, row: r, hold: () => this.canBuild(k) });
       this.costs(r, Rm.c, 2);
     });
     const T = list('trials', LIST_Y, Object.keys(CFG.trials.t).length);
@@ -623,7 +623,7 @@ Object.assign(Play.prototype, {
     if (b.hp) return two('Max HP ', pct(b.hp));
     if (b.spd) return two('Speed ', pct(b.spd));
     if (b.dmg) return two('Damage ', mul(b.dmg));
-    if (b.hype) return two('Full crowd ', mul(b.hype, CFG.hype.goldMult.at(-1)));
+    if (b.hype) return two('Crowd ', mul(b.hype, CFG.hype.goldMult.at(-1)));
     return two('Glory ', mul(b.fame));
   },
   drawRomeList() {
@@ -634,7 +634,7 @@ Object.assign(Play.prototype, {
       this.afford(r, can);
       r.icon.setFrame(`h_${k}_${this.houseLook(k)}`).setAlpha(l ? 1 : 0.45);
       r.lv.setText(l ? 'Lv ' + l : 'NEW');
-      this.fit(r.val, this.effect(k), r.btn.x - 86);
+      this.fit(r.val, this.effect(k), r.btn.x - 78);
       r.btn.set(can ? 'gold' : 'grey', '');
       this.price(r, locked ? [['laurel', fmt(need), '#ffc8b0']] : costs.map(([q, n]) => [q, fmt(n), can ? INK : S.res[q] >= n ? '#f4ecd4' : '#ffb8a0']));
     }
