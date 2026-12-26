@@ -1,7 +1,7 @@
 // THE PICTURE. Draws what the rules in game.js do, and turns taps into purchases. Art comes from art.js (made by tools/bake-art.js).
 // One art pixel is two game px. The arena is drawn in arena px, the same the rules use; AY is where it starts on the screen.
 const W = CFG.W, HC = CFG.hero, AH = CFG.arena.h, AY = 78;
-const HP_Y = AY + AH, INFO_Y = HP_Y + 32, TAB_Y = INFO_Y + 38, LIST_Y = TAB_Y + 48, LIST_X = 26, LIST_W = 488, PITCH = 72, BUY_W = 168, BUY_H = 52, BUY_X = LIST_W - BUY_W - 6;   // every buy button has the same size
+const HP_Y = AY + AH, INFO_Y = HP_Y + 32, TAB_Y = INFO_Y + 38, LIST_Y = TAB_Y + 48, LIST_X = 26, LIST_W = 488, PITCH = 72, BOSS_H = 38, BUY_W = 168, BUY_H = 52, BUY_X = LIST_W - BUY_W - 6;   // every buy button has the same size
 const INK = '#2b1d1a', CREAM = '#f4ecd4', GOLD = '#f2d27a', DIM = '#4e3426', LIME = '#c8e08a', ROSE = '#ffb09a';
 // one cut of the font per size, so every letter is built from the same 2 px squares as the art. Only 20, 30, 40 and 50 exist
 const FONT = (n) => `"Jersey ${n / 2}", "Courier New", monospace`;
@@ -170,23 +170,27 @@ Object.assign(Play.prototype, {
 
   buildTop() {
     const g = this.add.container(0, 0).setDepth(10);
-    this.pic(g, 0, AY, 'board').setOrigin(0, 1);   // the same wood as below
-    this.px(g, 0, AY - 2, W, 2, 0x2b1d1a);
+    // on a boss stage the lower part slides down BOSS_H, over the stands, to make room for his health bar
+    const low = this.topLow = [this.add.container(0, 0), this.add.container(0, 0)], c = low[1]; this.topY = 0;
+    g.add(low[0]);
+    this.pic(low[0], 0, AY, 'board').setOrigin(0, 1);   // the same wood as below
+    this.px(low[0], 0, AY - 2, W, 2, 0x2b1d1a);
     this.stageTxt = this.txt(g, W / 2, 17, '', 40, CREAM, 0.5);
     this.killTxt = this.txt(g, W - 12, 17, '', 30, '#d9c8a2', 1);
     this.prog = this.bar(g, 150, 34, 240, 10, 'gold'); this.prog.ghost.setAlpha(0);
-    this.bossBar = this.bar(g, 4, 20, W - 8, 24, 'red');   // on boss stages: his health instead of the kill line
-    this.bossTxt = this.txt(g, W / 2, 30, '', 20, CREAM, 0.5, 0.5, 4);
+    this.bossBar = this.bar(g, 4, 28, W - 8, 44, 'boss');   // on boss stages: his health instead of the kill line
+    this.bossTxt = this.txt(g, W / 2, 48, '', 40, '#ffffff', 0.5, 0.5, 6);
+    g.add(c);
     // the crowd bar: a marker per tier, the gold bonus at its end, a streak badge that only shows when it pays
-    const b = this.crowdBar = this.bar(g, 4, 44, W - 8, 32, 'bronze'); b.ghost.setAlpha(0);
-    g.addAt(this.px(null, 6, 46, W - 12, 28, 0x3c281c), g.getIndex(b.back) + 1);
-    this.shine = this.px(g, 6, 46, 32, 28, 0xfff6d8, 0.3).setVisible(false);
-    this.crowdGlow = this.px(g, 6, 46, W - 12, 28, 0xfff6d8, 0);
-    this.marks = CFG.hype.tiers.slice(0, -1).map((t) => { const x = 6 + Math.round((W - 12) * t / 200) * 2; return [this.px(g, x - 4, 46, 8, 28, 0x2b1d1a), this.px(g, x - 2, 46, 4, 28, 0xffffff)]; });
-    this.hypeTxt = this.txt(g, 16, 59, '', 30, CREAM, 0, 0.5, 4);
-    this.bonusTxt = this.txt(g, W - 14, 59, '', 40, GOLD, 1, 0.5, 6);
-    this.bonusPic = this.pic(g, 0, 60, 'coin_0');
-    this.badge = [this.plate(g, 288, 47, 94, 28, 'red'), this.txt(g, 335, 58, '', 20, CREAM, 0.5)];
+    const b = this.crowdBar = this.bar(c, 4, 44, W - 8, 32, 'bronze'); b.ghost.setAlpha(0);
+    c.addAt(this.px(null, 6, 46, W - 12, 28, 0x3c281c), c.getIndex(b.back) + 1);
+    this.shine = this.px(c, 6, 46, 32, 28, 0xfff6d8, 0.3).setVisible(false);
+    this.crowdGlow = this.px(c, 6, 46, W - 12, 28, 0xfff6d8, 0);
+    this.marks = CFG.hype.tiers.slice(0, -1).map((t) => { const x = 6 + Math.round((W - 12) * t / 200) * 2; return [this.px(c, x - 4, 46, 8, 28, 0x2b1d1a), this.px(c, x - 2, 46, 4, 28, 0xffffff)]; });
+    this.hypeTxt = this.txt(c, 16, 59, '', 30, CREAM, 0, 0.5, 4);
+    this.bonusTxt = this.txt(c, W - 14, 59, '', 40, GOLD, 1, 0.5, 6);
+    this.bonusPic = this.pic(c, 0, 60, 'coin_0');
+    this.badge = [this.plate(c, 288, 47, 94, 28, 'red'), this.txt(c, 335, 58, '', 20, CREAM, 0.5)];
     this.tierWas = 0; this.tierFlash = 0;
   },
 
@@ -528,7 +532,7 @@ Object.assign(Play.prototype, {
     this.tweens.killTweensOf([c, this.bannerTxt]); this.bannerTxt.setAlpha(0);
     a.setText(title); b.setText(why); this.lostBg.setSize(this.lostBg.width, Math.ceil((b.height + 50) / 2));
     this.over.bringToTop(c.setAlpha(1).setY(-40));
-    this.tweens.add({ targets: c, y: 0, duration: 200, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: c, y: this.isBossStage() ? BOSS_H : 0, duration: 200, ease: 'Back.easeOut' });
     this.tweens.add({ targets: c, alpha: 0, delay: 2250, duration: 250 });
   },
   // Each tip shows once per save: 4 s in a strip at the bottom of the panel, one at a time. Never on boss stages or under the defeat note: it waits. A tap closes it.
@@ -560,7 +564,7 @@ Object.assign(Play.prototype, {
     if (this.runWas !== S.run) { this.runWas = S.run; this.armed = null; }
     this.floor.setTint(m.tint || 0xffffff);
     this.stageTxt.setText('STAGE ' + S.stage);
-    this.stageTxt.face(boss ? 30 : 40).y = boss ? 8 : 17;
+    this.stageTxt.face(boss ? 30 : 40).y = boss ? 12 : 17;
     this.killTxt.setText(boss ? '' : S.kills + '/' + this.killsNeeded());
     this.prog.show(!boss); this.bossBar.show(boss); this.bossTxt.setVisible(boss);
     this.trialTxt.setText(S.trial ? nice(m.name) + '\nbeat stage ' + m.goal + (m.hearts ? ', three hearts' : ', one life') : '');
@@ -965,11 +969,13 @@ Object.assign(Play.prototype, {
     const b = S.boss;
     if (b && this.bossWas !== b) { this.bossBar.g = 1; this.bossBar.v = 1; }
     if (this.isBossStage()) {
-      this.bossBar.set(b ? b.hp / b.maxHp : 1, rdt);
+      this.bossBar.set(b ? b.hp / b.maxHp : clamp((CFG.stage.bossDelay - S.bossT) / 0.6, 0, 1), rdt);   // fills up while he is announced
       const name = this.isHydra() ? 'HYDRA' : 'BOSS';
-      this.bossTxt.setText(b ? (b.immune ? (b.hydra ? 'KILL THE HEADS!   ' : 'CHARGING!   ') : name + '   ') + fmt(Math.max(0, Math.ceil(b.hp))) + ' / ' + fmt(Math.round(b.maxHp)) : name);
+      this.bossTxt.setText(b ? (b.immune ? (b.hydra ? 'KILL THE HEADS!   ' : 'CHARGING!   ') : name + '   ') + fmt(Math.max(0, Math.ceil(b.hp))) + ' / ' + fmt(Math.round(b.maxHp)) : name).face(40); if (this.bossTxt.width > W - 24) this.bossTxt.face(30);
     }
     this.bossWas = b;
+    const down = this.isBossStage() ? BOSS_H : 0; this.topY += (down - this.topY) * Math.min(1, rdt * 14); if (Math.abs(down - this.topY) < 1) this.topY = down;
+    for (const q of this.topLow) q.y = Math.round(this.topY / 2) * 2;
     // counters
     this.coinPop = Math.max(0, (this.coinPop || 0) - rdt * 7); this.goldRed = Math.max(0, (this.goldRed || 0) - rdt); this.resRed = Math.max(0, (this.resRed || 0) - rdt);
     this.goldTxt.setScale(1 + this.coinPop * 0.14).setColor(this.goldRed > 0 ? '#ff8a70' : GOLD).x = LIST_X + 36 + (this.goldRed > 0 ? Math.round(Math.sin(this.clock * 60) * 3) : 0);
