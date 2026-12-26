@@ -132,9 +132,10 @@ Object.assign(Play.prototype, {
     });
     const T = list('trials', LIST_Y, Object.keys(CFG.trials.t).length);
     Object.entries(CFG.trials.t).forEach(([k, t], i) => {
-      const r = row(T, i, k, () => this.tapTrial(k)), y = r.y;
-      r.name = this.txt(T.c, 14, y + 20, nice(t.name), 40, INK); r.val = this.txt(T.c, 14, y + 48, '', 30, DIM);
+      const r = row(T, i, k, () => this.tapTrial(r.k)), y = r.y;   // which trial a row shows can change, see drawTrialList
+      r.name = this.txt(T.c, 14, y + 20, nice(t.name), 40, INK); r.val = this.txt(T.c, 40, y + 48, '', 30, DIM); r.gift = this.pic(T.c, 24, y + 48, 's_gift');
       r.btn = this.button(T.c, LIST_W - 138, y + 7, 130, 54, 'gold', '', 30, r.act, { list: T, row: r });
+      r.sign = this.pic(T.c, LIST_W - 73, y + 34, 's_lock');
     });
     this.thumb = this.px(null, LIST_X + LIST_W + 1, LIST_Y, 4, 40, 0xd9a63e).setDepth(3);
 
@@ -640,12 +641,19 @@ Object.assign(Play.prototype, {
     }
   },
   drawTrialList() {
-    const S = this.S;
-    for (const r of this.lists.trials.rows) {
-      const t = CFG.trials.t[r.k], won = this.won(r.k), here = S.trial === r.k, locked = this.trueBest() <= t.at, ready = !won && !locked && !S.trial, armed = this.armed === r.k;
+    const S = this.S, best = this.trueBest(), rows = this.lists.trials.rows;
+    // the running trial and the ones you can start come first, then the locked ones, then the won ones
+    const rank = (k) => this.won(k) ? 3 : best <= CFG.trials.t[k].at ? 2 : S.trial === k ? 0 : 1;
+    Object.keys(CFG.trials.t).sort((a, b) => rank(a) - rank(b)).forEach((k, i) => { const r = rows[i]; if (r.k !== k) { r.k = k; r.ok = undefined; r.name.setText(nice(CFG.trials.t[k].name)); } });
+    for (const r of rows) {
+      const t = CFG.trials.t[r.k], won = this.won(r.k), here = S.trial === r.k, locked = !won && best <= t.at, ready = !won && !locked && !S.trial, armed = this.armed === r.k;
       this.afford(r, ready || here);
-      r.val.setText(locked ? 'Unlocks after stage ' + t.at : 'Unlocked at stage ' + t.at);
-      r.btn.set(won ? 'green' : here ? 'red' : ready ? 'gold' : 'grey', won ? 'WON' : armed ? 'SURE?' : here ? 'GIVE UP' : locked ? 'LOCKED' : ready ? 'START' : 'BUSY', ready ? INK : CREAM);
+      r.val.setText(locked ? 'Unlocks after stage ' + t.at : t.win).x = locked ? 14 : 40;
+      r.gift.setVisible(!locked);
+      r.sign.setVisible(won || locked).setFrame(won ? 's_laurel' : 's_lock');
+      r.btn.show(!won && !locked);
+      for (const q of [r.bg, r.name, r.val, r.gift]) q.setAlpha(won || locked ? 0.65 : 1);
+      r.btn.set(here ? 'red' : ready ? 'gold' : 'grey', armed ? 'SURE?' : here ? 'GIVE UP' : ready ? 'START' : 'BUSY', ready ? INK : CREAM);
     }
   },
   // starting asks in a window that explains the trial; giving up takes two taps
@@ -660,7 +668,7 @@ Object.assign(Play.prototype, {
   },
   openTrial(k) {
     const S = this.S, t = CFG.trials.t[k], ban = (t.ban || []).map((u) => nice(UP_BY[u].name)).join(', '), lines = [
-      ['Rule', t.rule], ...(ban ? [['Sealed', ban]] : []), ['Goal', 'Beat stage ' + t.goal + (t.hearts ? ', three hearts' : ', one life')], ['Reward', t.win], ...(S.tried[k] ? [['Best try', 'Stage ' + S.tried[k]]] : [])];
+      ['Rule', t.rule], ...(ban ? [['Disabled upgrade' + (t.ban.length > 1 ? 's' : ''), ban]] : []), ['Goal', 'Beat stage ' + t.goal + (t.hearts ? ', three hearts' : ', one life')], ['Reward', t.win], ...(S.tried[k] ? [['Best try', 'Stage ' + S.tried[k]]] : [])];
     const h = 76 + lines.length * 66 + 136, m = this.modal(500, h, t.name);
     lines.forEach(([a, b], i) => { m.text(W / 2, 84 + i * 66, a, 30, '#c9a88c'); m.text(W / 2, 112 + i * 66, b, 30, a === 'Reward' ? LIME : CREAM); });
     const y = 76 + lines.length * 66;

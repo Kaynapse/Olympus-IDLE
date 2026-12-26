@@ -132,6 +132,7 @@ const SIGN = {
   grain: ['....kGk...', '...kGgGk..', '..kGkgkGk.', '..kgGgGgk.', '..kGkgkGk.', '..kgGgGgk.', '...kkgkk..', '....kgk...', '....kbk...', '....kkk...'],
   stone: ['..........', '...kkkk...', '..kwwssk..', '..kwssSk..', '.kkkkkkkk.', 'kwwskkwwsk', 'kwssSkwsSk', 'kssSSkssSk', '.kkkkkkkk.', '..........'],
   den: ['...SSSSS...', '.SSwwwwsSS.', '.SwwsssswS.', 'SwwsSSSswsS', 'SwsSwwsSssS', 'SwsSwssSssS', 'SwsSssSSssS', 'SwssSSSsssS', '.SsssssssS.', '.SSsssssSS.', '...SSSSS...'],
+  gift: ['.kkk.kkk.', 'kGGkkkGGk', '.kkGGGkk.', 'kkkkkkkkk', 'krrrGrrRk', 'kkkkkkkkk', 'krrrGrrRk', 'krrrGrRRk', 'krrrGrRRk', 'kkkkkkkkk'],
   lock: ['..kkkkk...', '.kwwwssk..', '.kwkkksk..', '.kwk.ksk..', 'kkkkkkkkk.', 'kGGggggyk.', 'kGgkkkgyk.', 'kGggkggyk.', 'kggyyyyyk.', 'kkkkkkkkk.'],
   skull: ['.kkkkkkk.', 'klllllssk', 'klllllssk', 'klkkskksk', 'klkkskksk', 'klllkslsk', '.klllssk.', '.klkskk..', '.kkkkkk..'],
   heart: ['.kkk..kkk.', 'kpprkkrrRk', 'kpprrrrrRk', 'kprrrrrrRk', 'kprrrrrrRk', '.krrrrrRk.', '..krrrRk..', '...krRk...', '....kk....'],
