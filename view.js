@@ -1,7 +1,7 @@
 // THE PICTURE. Draws what the rules in game.js do, and turns taps into purchases. Art comes from art.js (made by tools/bake-art.js).
 // One art pixel is two game px. The arena is drawn in arena px, the same the rules use; AY is where it starts on the screen.
 const W = CFG.W, HC = CFG.hero, AH = CFG.arena.h, AY = 78;
-const HP_Y = AY + AH, INFO_Y = HP_Y + 32, TAB_Y = INFO_Y + 38, LIST_Y = TAB_Y + 48, LIST_X = 26, LIST_W = 488, PITCH = 72, BOSS_H = 38, BUY_W = 168, BUY_H = 52, BUY_X = LIST_W - BUY_W - 6;   // every buy button has the same size
+const HP_Y = AY + AH, INFO_Y = HP_Y + 32, TAB_Y = INFO_Y + 38, LIST_Y = TAB_Y + 48, LIST_X = 26, LIST_W = 488, PITCH = 72, BOSS_H = 38, BUY_W = 170, BUY_H = 52, BUY_X = LIST_W - BUY_W - 6;   // every buy button has the same size
 const INK = '#2b1d1a', CREAM = '#f4ecd4', GOLD = '#f2d27a', DIM = '#4e3426', LIME = '#c8e08a', ROSE = '#ffb09a';
 // one cut of the font per size, so every letter is built from the same 2 px squares as the art. Only 20, 30, 40 and 50 exist
 const FONT = (n) => `"Jersey ${n / 2}", "Courier New", monospace`;
@@ -29,8 +29,8 @@ Object.assign(Play.prototype, {
     parent?.add(t);
     return t;
   },
-  // a row's title: the same size as the line below it, one art pixel bolder
-  title(parent, x, y, s) { return this.txt(parent, x, y, s, 30, INK).setShadow(2, 0, INK, 0, false, true); },
+  // a row's title: the same size as the line below it, a little bolder
+  title(parent, x, y, s) { return this.txt(parent, x, y, s, 30, INK).setShadow(1, 0, INK, 0, false, true); },
   plate(parent, x, y, w, h, color) {
     const n = this.add.nineslice(x, y, 'art', 'b_' + color, w / 2, h / 2, 3, 3, 3, 5).setOrigin(0).setScale(2);
     n.look = 'b_' + color;
@@ -135,7 +135,7 @@ Object.assign(Play.prototype, {
     const T = list('trials', LIST_Y, Object.keys(CFG.trials.t).length);
     Object.entries(CFG.trials.t).forEach(([k, t], i) => {
       const r = row(T, i, k, () => this.tapTrial(r.k)), y = r.y;   // which trial a row shows can change, see drawTrialList
-      r.name = this.title(T.c, 14, y + 19, nice(t.name)); r.val = this.txt(T.c, 40, y + 44, '', 30, DIM); r.gift = this.pic(T.c, 24, y + 45, 's_gift');
+      r.name = this.title(T.c, 14, y + 19, nice(t.name)); r.val = this.txt(T.c, 36, y + 44, '', 30, DIM); r.gift = this.pic(T.c, 22, y + 45, 's_gift');
       r.btn = this.button(T.c, BUY_X, y + 6, BUY_W, BUY_H, 'gold', '', 30, r.act, { list: T, row: r });
       r.sign = this.pic(T.c, BUY_X + BUY_W / 2, y + 32, 's_lock');
     });
@@ -601,15 +601,15 @@ Object.assign(Play.prototype, {
     r.btn.extra = r.cost.flatMap((c) => [c.s, c.t]);
   },
   price(r, parts) {
-    const b = r.btn, gap = 6;
+    const b = r.btn, two = parts.length > 1, gap = two ? 5 : 0, pad = two ? 1 : 5;
     // the button never grows: numbers that don't fit get smaller
-    const wide = parts.reduce((a, q, i) => a + 23 + r.cost[i].t.face(30).setText(q[1]).width, gap * (parts.length - 1)) > b.w - 10;
+    const wide = parts.reduce((a, q, i) => a + r.cost[i].s.setFrame('s_' + q[0]).displayWidth + pad + r.cost[i].t.face(30).setText(q[1]).width, gap) > b.w - 6;
     for (const c of r.cost) c.t.face(wide ? 20 : 30);
-    r.cost.forEach((c, i) => { const q = parts[i]; c.s.setVisible(!!q); c.t.setVisible(!!q); if (q) { c.s.setFrame('s_' + q[0]); c.t.setText(q[1]).setColor(q[2]); c.w = c.s.displayWidth + 3 + c.t.width; } });
+    r.cost.forEach((c, i) => { const q = parts[i]; c.s.setVisible(!!q); c.t.setVisible(!!q); if (q) { c.s.setFrame('s_' + q[0]); c.t.setText(q[1]).setColor(q[2]); c.w = c.s.displayWidth + pad + c.t.width; } });
     let x = b.x + b.w / 2 - (r.cost.reduce((a, c, i) => a + (parts[i] ? c.w : 0), 0) + gap * (parts.length - 1)) / 2;
     r.cost.forEach((c, i) => {
       if (!parts[i]) return;
-      c.s.x = Math.round(x + c.s.displayWidth / 2); c.t.x = Math.round(x + c.s.displayWidth + 3); x += c.w + gap;
+      c.s.x = Math.round(x + c.s.displayWidth / 2); c.t.x = Math.round(x + c.s.displayWidth + pad); x += c.w + gap;
       c.s.y0 = b.y + b.h / 2 - 4; c.t.y0 = b.y + b.h / 2 - 4; for (const o of [c.s, c.t]) o.y = o.y0 + (b.down ? 4 : 0);
     });
   },
@@ -660,7 +660,7 @@ Object.assign(Play.prototype, {
     for (const r of rows) {
       const t = CFG.trials.t[r.k], won = this.won(r.k), here = S.trial === r.k, locked = !won && best <= t.at, ready = !won && !locked && !S.trial, armed = this.armed === r.k;
       this.afford(r, ready || here);
-      r.val.setText(locked ? 'Unlocks after stage ' + t.at : t.win).x = locked ? 14 : 40;
+      r.val.setText(locked ? 'Unlocks after stage ' + t.at : t.win).x = locked ? 14 : 36;
       r.gift.setVisible(!locked);
       r.sign.setVisible(won || locked).setFrame(won ? 's_laurel' : 's_lock');
       r.btn.show(!won && !locked);
