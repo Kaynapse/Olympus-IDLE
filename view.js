@@ -132,15 +132,25 @@ Object.assign(Play.prototype, {
     if (JUMP && JUMP_TO && !JUMPS[QS.get('jump')]) this.note('Started from nearest save: stage ' + JUMP_FROM);
     this.applyAway();
     this.time.addEvent({ delay: CFG.save.everyS * 1000, loop: true, callback: () => this.saveGame() });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this.saveGame(); else this.applyAway(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.saveGame(); else this.applyAway(); this.playMusic(); });
     window.addEventListener('pagehide', () => this.saveGame());
     window.addEventListener('resize', () => { if (fitH() !== CFG.H) this.relayout(); });
+    // the music loads after the game is up, and browsers allow sound only after a tap
+    this.load.audio('march', 'music/roman-march.ogg'); this.load.once('complete', () => this.playMusic()); this.load.start();
+    this.input.once('pointerup', () => { this.tapped = true; this.playMusic(); });
     this.input.on('pointerdown', (p) => this.touch(p));
     this.input.on('pointermove', (p) => this.drag(p));
     this.input.on('pointerup', (p) => this.release(p));
     this.input.on('pointerupoutside', (p) => this.release(p));
     this.input.on('gameout', () => this.release(null));
     this.input.on('wheel', (p, o, dx, dy) => { if (!this.modals.length) { this.fling = 0; this.scrollBy(dy); } });
+  },
+
+  // starts, pauses or resumes the loop, whatever is right now. Silent while the game is hidden
+  playMusic() {
+    if (!this.tapped || !this.cache.audio.exists('march')) return;
+    const m = this.march = this.march || this.sound.add('march', { loop: true, volume: 0.5 });
+    if (document.hidden || !this.S.opt.music) m.pause(); else if (m.isPaused) m.resume(); else if (!m.isPlaying) m.play();
   },
 
   // only the list below the arena grows and shrinks with the screen
@@ -1085,6 +1095,6 @@ const SHEET = new Image();
 let GAME;
 SHEET.onload = () => {
   CFG.H = fitH();
-  GAME = new Phaser.Game({ type: Phaser.AUTO, parent: 'game', width: W, height: CFG.H, backgroundColor: '#2b1d1a', pixelArt: true, roundPixels: true, input: { activePointers: 2 }, scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH }, scene: [Play] });
+  GAME = new Phaser.Game({ type: Phaser.AUTO, parent: 'game', width: W, height: CFG.H, backgroundColor: '#2b1d1a', pixelArt: true, roundPixels: true, input: { activePointers: 2 }, audio: { disableWebAudio: location.protocol === 'file:' }, scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH }, scene: [Play] });
 };
 SHEET.src = ART.img;
