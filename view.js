@@ -763,22 +763,23 @@ Object.assign(Play.prototype, {
   },
   openMenu() {
     if (this.paused) return;
-    const S = this.S, O = S.opt, m = this.modal(480, 694, 'MENU');
+    const S = this.S, O = S.opt, m = this.modal(480, 758, 'MENU');
     m.button(W / 2, 68, 420, 62, 'gold', 'Back to the game', () => { m.close(); this.saveGame(); });
-    const names = { shake: () => 'Shake: ' + (O.shake > 0.9 ? 'full' : O.shake ? 'low' : 'off'), flash: () => 'Flashes: ' + (O.flash ? 'full' : 'soft'), buzz: () => 'Vibration: ' + (O.buzz ? 'on' : 'off'), nums: () => 'Damage numbers: ' + ['off', 'crits only', 'all'][O.nums ?? 2] };
-    const opt = (k, x, y, w, next) => { const b = m.button(x, y, w, 56, 'blue', names[k](), () => { O[k] = next(); b.set('blue', names[k]()); if (k === 'shake') this.shake(0.7); if (k === 'buzz') this.buzz(40); }); };
-    opt('shake', 162, 146, 204, () => (O.shake > 0.9 ? 0.4 : O.shake ? 0 : 1)); opt('flash', 378, 146, 204, () => (O.flash ? 0 : 1));
-    if (navigator.vibrate) opt('buzz', 162, 210, 204, () => (O.buzz ? 0 : 1));
-    if (document.documentElement.requestFullscreen) m.button(378, 210, 204, 56, 'blue', 'Full screen', () => { m.close(); if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); });
-    opt('nums', W / 2, 274, 420, () => ((O.nums ?? 2) + 2) % 3);
-    m.text(W / 2, 360, 'Testing', 'rowText', '#c9a88c');
+    const names = { music: () => 'Music: ' + (O.music ? 'on' : 'off'), shake: () => 'Shake: ' + (O.shake > 0.9 ? 'full' : O.shake ? 'low' : 'off'), flash: () => 'Flashes: ' + (O.flash ? 'full' : 'soft'), buzz: () => 'Vibration: ' + (O.buzz ? 'on' : 'off'), nums: () => 'Damage numbers: ' + ['off', 'crits only', 'all'][O.nums ?? 2] };
+    const opt = (k, x, y, w, next) => { const b = m.button(x, y, w, 56, 'blue', names[k](), () => { O[k] = next(); b.set('blue', names[k]()); if (k === 'shake') this.shake(0.7); if (k === 'buzz') this.buzz(40); if (k === 'music') this.playMusic(); }); };
+    opt('music', W / 2, 146, 420, () => (O.music ? 0 : 1));
+    opt('shake', 162, 210, 204, () => (O.shake > 0.9 ? 0.4 : O.shake ? 0 : 1)); opt('flash', 378, 210, 204, () => (O.flash ? 0 : 1));
+    if (navigator.vibrate) opt('buzz', 162, 274, 204, () => (O.buzz ? 0 : 1));
+    if (document.documentElement.requestFullscreen) m.button(378, 274, 204, 56, 'blue', 'Full screen', () => { m.close(); if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); });
+    opt('nums', W / 2, 338, 420, () => ((O.nums ?? 2) + 2) % 3);
+    m.text(W / 2, 424, 'Testing', 'rowText', '#c9a88c');
     const stats = () => 'Stats: ' + (S.stats ? 'on' : 'off'), speed = () => 'Speed x' + SPEED;
-    const a = m.button(162, 382, 204, 56, 'brown', stats(), () => { S.stats = !S.stats; a.set('brown', stats()); }), b = m.button(378, 382, 204, 56, 'brown', speed(), () => { SPEED = SPEED < 3 ? 3 : SPEED < 10 ? 10 : 1; this.tweens.timeScale = SPEED; b.set('brown', speed()); });
-    m.button(W / 2, 448, 420, 56, 'brown', 'Jump to a stage', () => this.openJumps());
-    m.button(W / 2, 514, 420, 56, 'brown', 'Pretend I was away 8 hours', () => { m.close(); this.lastSeen = Date.now() - 28800e3; this.applyAway(); });
-    if (JUMP) return m.button(W / 2, 612, 420, 56, 'brown', 'Back to my save', () => { location.search = ''; });
+    const a = m.button(162, 446, 204, 56, 'brown', stats(), () => { S.stats = !S.stats; a.set('brown', stats()); }), b = m.button(378, 446, 204, 56, 'brown', speed(), () => { SPEED = SPEED < 3 ? 3 : SPEED < 10 ? 10 : 1; this.tweens.timeScale = SPEED; b.set('brown', speed()); });
+    m.button(W / 2, 512, 420, 56, 'brown', 'Jump to a stage', () => this.openJumps());
+    m.button(W / 2, 578, 420, 56, 'brown', 'Pretend I was away 8 hours', () => { m.close(); this.lastSeen = Date.now() - 28800e3; this.applyAway(); });
+    if (JUMP) return m.button(W / 2, 676, 420, 56, 'brown', 'Back to my save', () => { location.search = ''; });
     let armed = false;   // two taps, so a stray thumb can't erase progress
-    const e = m.button(W / 2, 612, 420, 56, 'red', 'Erase my save', () => {
+    const e = m.button(W / 2, 676, 420, 56, 'red', 'Erase my save', () => {
       if (armed) return wipe();
       armed = true; e.set('gold', 'Sure? Tap again to erase');
       this.time.delayedCall(2500, () => { armed = false; if (e.t.active) e.set('red', 'Erase my save'); });
