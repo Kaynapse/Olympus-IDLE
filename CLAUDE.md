@@ -4,7 +4,7 @@ Game development should always check if using game-dev skills would help the com
 ## Design rules
 
 ### Colour
-- Blue = our side only (hero, allies, wolf). Red = enemies and danger. Gold = rewards and the crowd. Pale bronze = enemy shields, sparks, "Broken". The boss bar is red.
+- Blue = our side only (hero, allies, wolf). Red = enemies and danger. Gold = rewards and the crowd. Pale bronze = enemy shields, sparks, "Broken". The boss bar is red. One exception: the "something new" dot on the scroll seal and its rows is red.
 - The hero's HP bar may be red (red = danger). Its missing part stays dark.
 
 ### Crowd (signature mechanic)
@@ -17,24 +17,33 @@ Game development should always check if using game-dev skills would help the com
 - Y-sort fighters by foot position with a stable tie-break (id). All shadows on their own layer under the fighters.
 - The hero is always drawn on top with a gold ground ring; allies above enemies.
 - Health bars only on damaged enemies, giants (elites) and bosses.
-- Damage numbers: normal = small white, crits = gold with pop, huge hits = biggest. Merged per target, fanned out, capped (about 25).
-- Status words (e.g. "Broken") small. At most one dashed circle style on screen.
+- Text is for information the player can't get elsewhere; feelings are shown with motion, colour and sound. No new arena text without removing one.
+- Damage numbers, default "Big hits only": killing blows on giants and bosses, hits of 25% or more of the target's max HP, and boss damage merged per second. Never for damage the hero takes. Merged per target, fanned out, capped (about 25).
+- Status is shown by effects, not words. At most one dashed circle style on screen.
 - Nothing (coins, glory, popups, tips) flies or sits over panel text. No tips on boss stages or over the gate.
 
 ### Typography
-- Calm, never in your face. One named type scale (font + whole-number scale) in one place, `TYPE` in `view.js`; no ad-hoc sizes.
-- All text is baked letters (`PixText`, baked by `tools/bake-art.js`). Never browser canvas text or per-pixel work while the game runs: it is slow and breaks on phones.
-- Two fonts at most: Jersey for STAGE, currencies, titles, tabs and banners; m6x11 (16 px, or 32) for everything else.
-- Hierarchy through size, weight and a muted secondary colour; title and stat line close in size.
-- Outlines only on text drawn over the arena. Exception: labels on moving bars (crowd, boss, HP) may have a thin outline.
-- Pixel fonts only at whole-number scales of their native size, smoothing off. The glyphs 1 i l I ! 0 O must stay distinct.
+- Two fonts for all text, bundled in `fonts/` with their licences. Marcellus: STAGE, section names, row titles, announcements. Barlow Semi Condensed (500/600/700): everything else. No other fonts anywhere, including the arena.
+- The art stays pixel art on its 2 px grid. Text is smooth and crisp at the device's real resolution, never blurry or upscaled.
+- No text textures made while the game runs: letters come from one atlas, made at start and when the screen size changes. Frame time under about 16 ms at `?jump=120&swarm=14`.
+- One type scale in one place, `TYPE` in `view.js`; no ad-hoc sizes. Currency is largest, then header, then row title and body, close in size: the title differs by font, not by being much bigger. Levels and stat lines are small and muted.
+- Calm: no heavy outlines on panel text. A thin outline only on labels on moving bars and on text over the arena.
+- 1 / l / I and 0 / O must be distinct at the smallest size.
+- One number formatter for the whole game, `fmt`: 1,234 > 12.3K > 1.23M > B > T > aa, ab, ac. Three significant digits, uppercase K M B T, the same in HUD, rows, buttons, bars and popups.
 - The boss bar is quieter than STAGE.
 
 ### Bottom panel
-- Compact rows: about 11% of the width tall, text block about 50% of the row height, centred.
-- Icons fit fully inside their row. Levels ("Lv 47") stand next to the name.
-- Every buy button is one fixed size in every tab; its content never changes its size. Costs always show their resource icon.
+- One row component for every list: icon box fully inside the row; line 1 = title with "Lv N" next to it, line 2 = effect in muted text; a fixed buy button.
+- Rows are about 11% of the width tall, text block about 50% of the row height, centred.
+- Every buy button is one fixed size in every section; its content never changes its size. Costs always show their resource icon, several costs side by side.
+- Text never wraps: if it doesn't fit, shrink one step, then ellipsize. Leave about 30% room for longer text.
+- Spacing comes from one small scale, multiples of the 2 px art grid.
 - Slim side pillars.
+
+### Before adding a feature
+Write down first:
+- Where its UI lives: scroll section, row type or HUD slot.
+- Its feedback tier: none, small or big.
 
 ### Workflow
 - Small patches. Plan first, wait for OK. One commit per step. Before/after phone screenshots.
