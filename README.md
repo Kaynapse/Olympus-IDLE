@@ -10,6 +10,7 @@ Idle arena defence prototype ("Rome 4"). Plain JavaScript and Phaser 4.3.0 from 
 - `tools/simulate.js`: balance simulator that plays the real game rules in seconds (needs Node). `node tools/simulate.js pace` shows how long stage 200 takes; `node tools/simulate.js trials` shows how hard each trial is and which strategy wins first; `node tools/simulate.js check` tests the trial rules.
 - `jumps.js`: the test saves behind those jumps, generated. After balance changes, remake them with `node tools/simulate.js jumps`.
 - `fonts/m6x11.ttf`: the small text font, m6x11 by Daniel Linssen (https://managore.itch.io/m6x11), free to use with attribution. The larger text is Jersey (`fonts/Jersey*.ttf`, Open Font License, see `fonts/Jersey-OFL.txt`). The game does not load these files: `tools/bake-art.js` turns them into letters on the art sheet.
+- `music/roman-march.ogg`: the music, a 2:12 loop without a seam. `tools/make-music.js` holds the notes and writes `music/roman-march.mid`; `tools/render-music.py` turns that into the OGG (needs FluidSynth, the soundfont and Python; see the top of the file). Sounds: FluidR3_GM soundfont by Frank Wen, MIT license.
 - Arena shape: `CFG.arena` in `game.js` and `R, RY, CY, N` in `tools/bake-art.js` must match.
 - `NOTES.md`: design history, playtest feedback and open questions. It mentions earlier prototypes that are not in this repo.
 
