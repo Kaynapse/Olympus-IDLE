@@ -1,7 +1,7 @@
 // THE PICTURE. Draws what the rules in game.js do, and turns taps into purchases. Art comes from art.js (made by tools/bake-art.js).
 // One art pixel is two game px. The arena is drawn in arena px, the same the rules use; AY is where it starts on the screen.
-const W = CFG.W, HC = CFG.hero, AH = CFG.arena.h, AY = 78;
-const HP_Y = AY + AH, INFO_Y = HP_Y + 32, TAB_Y = INFO_Y + 38, LIST_Y = TAB_Y + 48, LIST_X = 26, LIST_W = 488, PITCH = 64, NAME_Y = 20, VAL_Y = 43, BOSS_H = 6, CROWD_Y = 36, CROWD_H = 40, CROWD_W = W - 122, BUY_W = 170, BUY_H = 44, BUY_X = LIST_W - BUY_W - 6;   // every buy button has the same size
+const W = CFG.W, HC = CFG.hero, AH = CFG.arena.h, AY = 84;
+const HP_Y = AY + AH, HP_H = 12, INFO_Y = HP_Y + HP_H + 2, TAB_Y = INFO_Y + 38, LIST_Y = TAB_Y + 48, LIST_X = 26, LIST_W = 488, PITCH = 64, NAME_Y = 20, VAL_Y = 43, PROG_X = 186, CROWD_Y = 40, CROWD_H = 40, CROWD_W = W - 122, BUY_W = 170, BUY_H = 44, BUY_X = LIST_W - BUY_W - 6;   // every buy button has the same size
 const INK = '#2b1d1a', CREAM = '#f4ecd4', GOLD = '#f2d27a', DIM = '#4e3426', MUTED = '#6a5442', LIME = '#c8e08a', GLORY = '#cfa35c';
 // K = screen pixels per game px. The canvas has the screen's real resolution and the camera zooms by K, so everything else still counts in game px
 let K = 1;
@@ -262,13 +262,12 @@ Object.assign(Play.prototype, {
     this.resLine = this.add.container(0, LIST_Y - 2); g.add(this.resLine);
     this.resTxt = Object.keys(RES).map((k, i) => { const x = LIST_X + 4 + i * 166; return { k, x: x + 10, sign: this.pic(this.resLine, x + 10, 12, 's_' + k), t: this.txt(this.resLine, x + 26, 12, '', 'body', CREAM), rate: this.txt(this.resLine, 0, 12, '', 'small', '#c8b594') }; });
     this.pillars = [0, W - 20].map((x) => {
-      this.px(g, x ? x - 6 : x + 18, HP_Y + 30, 8, 700, 0x1a0e08, 0.3);
-      this.pic(g, x, HP_Y + 56, 'p_shaft').setOrigin(0); this.pic(g, x, HP_Y + 30, 'p_cap').setOrigin(0);
+      this.px(g, x ? x - 6 : x + 18, HP_Y + HP_H, 8, 700, 0x1a0e08, 0.3);
+      this.pic(g, x, HP_Y + HP_H + 26, 'p_shaft').setOrigin(0); this.pic(g, x, HP_Y + HP_H, 'p_cap').setOrigin(0);
       return { foot: this.pic(g, x, 0, 'p_foot').setOrigin(0) };
     });
-    this.hpBar = this.bar(g, 0, HP_Y, W, 30, 'red');
-    this.hpTxt = this.txt(g, W / 2, HP_Y + 15, '', 'bar', CREAM, 0.5);
-    this.heartPics = [0, 1, 2].map((i) => this.pic(g, W / 2 + (i - 1) * 34, HP_Y + 15, 's_heart').setVisible(false));
+    this.hpBar = this.bar(g, 0, HP_Y, W, HP_H, 'red');   // the hero's health: a thin line, its number is in the MAX HP row
+    this.heartPics = [0, 1, 2].map((i) => this.pic(g, W / 2 + (i - 1) * 34, HP_Y - 14, 's_heart').setVisible(false));
     this.coinPic = this.pic(g, LIST_X + 14, INFO_Y + 17, 's_coin');
     this.goldTxt = this.txt(g, LIST_X + 36, INFO_Y + 17, '', 'currency', GOLD);
     this.gloryTxt = this.txt(g, LIST_X + LIST_W - 2, INFO_Y + 17, '', 'currency', GLORY, 1);
@@ -285,18 +284,14 @@ Object.assign(Play.prototype, {
 
   buildTop() {
     const g = this.add.container(0, 0).setDepth(10);
-    // on a boss stage the lower part slides down BOSS_H, over the stands, to make room for his health bar
-    const low = this.topLow = [this.add.container(0, 0), this.add.container(0, 0)], c = low[1]; this.topY = 0;
-    g.add(low[0]);
-    this.pic(low[0], 0, AY, 'board').setOrigin(0, 1);   // the same wood as below
-    this.px(low[0], 0, AY - 2, W, 2, 0x2b1d1a);
-    this.stageTxt = this.txt(g, W / 2, 13, '', 'header', CREAM, 0.5);
-    this.killTxt = this.txt(g, W - 12, 13, '', 'small', CREAM, 1);
-    this.prog = this.bar(g, 150, 25, 240, 10, 'gold'); this.prog.ghost.setAlpha(0);
-    this.bossBar = this.bar(g, 4, 24, W - 8, 16, 'boss');   // on boss stages: his health instead of the kill line
-    this.bossTxt = this.txt(g, W / 2, 32, '', 'bar', '#ffffff', 0.5, 0.5, true);
-    g.add(c);
-    // the crowd bar: a tick per tier, a streak badge that only shows when it pays, and the gold bonus in its own dark box, so it reads on any fill
+    this.pic(g, 0, AY, 'board').setOrigin(0, 1);   // the same wood as below
+    this.px(g, 0, AY - 2, W, 2, 0x2b1d1a);
+    // line 1: the stage and how far it is. On a boss stage the same bar is his health
+    this.stageTxt = this.txt(g, 10, 20, '', 'header', CREAM);
+    this.prog = this.bar(g, PROG_X, 7, W - 4 - PROG_X, 26, 'gold');
+    this.progTxt = this.txt(g, (PROG_X + W - 4) / 2, 20, '', 'bar', CREAM, 0.5, 0.5, true);
+    const c = this.add.container(0, 0); g.add(c);
+    // line 2, the crowd bar: a tick per tier, a streak badge that only shows when it pays, and the gold bonus in its own dark box, so it reads on any fill
     const b = this.crowdBar = this.bar(c, 4, CROWD_Y, CROWD_W, CROWD_H, 'bronze'), y = CROWD_Y + 2, h = CROWD_H - 4, mid = CROWD_Y + CROWD_H / 2; b.ghost.setAlpha(0);
     c.addAt(this.px(null, 6, y, CROWD_W - 4, h, 0x5c4522), c.getIndex(b.back) + 1);
     this.shine = this.px(c, 6, y, 32, h, 0xfff6d8, 0.3).setVisible(false);
@@ -668,7 +663,7 @@ Object.assign(Play.prototype, {
     const c = this.lost, [a, b] = this.lostTxt;
     a.setText(title); b.setText(why); this.lostBg.setSize(this.lostBg.width, Math.ceil((b.height + 50) / 2));
     this.over.bringToTop(c.setAlpha(1).setY(-40));
-    this.tweens.add({ targets: c, y: this.isBossStage() ? BOSS_H : 0, duration: 200, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: c, y: 0, duration: 200, ease: 'Back.easeOut' });
     this.tweens.add({ targets: c, alpha: 0, delay: hold, duration: 250 });
   },
   // Each tip shows once per save: 4 s in a strip at the bottom of the panel, one at a time. Never on boss stages or under the defeat note: it waits. A tap closes it.
@@ -695,13 +690,11 @@ Object.assign(Play.prototype, {
   // ---------- keeping the words up to date ----------
   refresh() { this.stale = true; },
   redraw() {
-    const S = this.S, boss = this.isBossStage(), m = this.rule(), hero = S.tab === 'hero', auto = S.trial ? [] : this.automated();
+    const S = this.S, m = this.rule(), hero = S.tab === 'hero', auto = S.trial ? [] : this.automated();
     this.stale = false;
     if (this.runWas !== S.run) { this.runWas = S.run; this.armed = null; }
     this.floor.setTint(m.tint || 0xffffff);
     this.stageTxt.setText('STAGE ' + S.stage);
-    this.killTxt.setText(boss ? '' : S.kills + '/' + this.killsNeeded());
-    this.prog.show(!boss); this.bossBar.show(boss); this.bossTxt.setVisible(boss);
     this.trialTxt.setText(S.trial ? nice(m.name) + '\nbeat stage ' + m.goal + (m.hearts ? ', three hearts' : ', one life') : '');
     this.goldTxt.setText(fmt(Math.floor(S.gold)));
     this.gloryTxt.setText('GLORY ' + fmt(Math.floor(S.glory)));
@@ -1084,32 +1077,26 @@ Object.assign(Play.prototype, {
     const streak = S.streak >= H.streakMin && !roar && !losing;
     for (const q of this.badge) q.setVisible(streak);
     if (streak) this.badge[1].setText('Streak ' + S.streak);
-    this.prog.set(S.kills / this.killsNeeded(), rdt);
     // health
     this.barKick = Math.max(0, (this.barKick || 0) - rdt * 4);
     const kick = Math.round(Math.sin(this.clock * 70) * this.barKick * 5 * S.opt.shake), low = m.hearts ? S.hearts === 1 : S.hp / maxHp < CFG.feel.lowHp;
     this.hpBar.set(m.hearts ? S.hearts / m.hearts : S.hp / maxHp, rdt);
     for (const q of [this.hpBar.back, this.hpBar.fill, this.hpBar.ghost]) q.y = (q === this.hpBar.back ? HP_Y : HP_Y + 2) + kick;
-    if ((this.hpT = (this.hpT || 0) - rdt) <= 0) { this.hpT = 0.1; this.hpTxt.setText(fmt(Math.max(0, Math.ceil(S.hp))) + ' / ' + fmt(Math.round(maxHp))); }
-    this.hpTxt.setVisible(!m.hearts).y = HP_Y + 15 + kick;
-    this.hpBar.fill.setVisible(!m.hearts); this.hpBar.ghost.setVisible(!m.hearts);   // red hearts need the dark bar behind them
     this.heartPics.forEach((h, i) => h.setVisible(!!m.hearts && i < S.hearts));
     this.hpBar.fill.setTint(low && !this.paused && Math.sin(this.clock * 6) > 0 ? 0xffb090 : 0xffffff);
     // coloured edges
     this.hurtGlow = Math.max(0, this.hurtGlow - rdt * 2.6);
     const pulse = low && !this.paused ? 0.22 + 0.14 * Math.sin(this.clock * 5) : 0, red = roar ? pulse : Math.max(this.hurtGlow * (S.opt.flash ? 0.8 : 0.4), pulse);   // a roar stays gold, unless you are about to die
     if (red > 0.02) this.edge.setTint(0xb02a1c).setAlpha(red); else this.edge.setTint(0xffc850).setAlpha(roar ? 0.2 + 0.05 * Math.sin(this.clock * 6) : this.closeT * (S.opt.flash ? 0.22 : 0.1));
-    // boss
-    const b = S.boss;
-    if (b && this.bossWas !== b) { this.bossBar.g = 1; this.bossBar.v = 1; }
-    if (this.isBossStage()) {
-      this.bossBar.set(b ? b.hp / b.maxHp : clamp((CFG.stage.bossDelay - S.bossT) / 0.6, 0, 1), rdt);   // fills up while he is announced
+    // the bar beside the stage: kills, or the boss's health
+    const b = S.boss, boss = this.isBossStage(), bar = this.prog;
+    if (boss !== this.bossStage || (b && this.bossWas !== b)) { bar.v = bar.g = b ? 1 : 0; bar.look(boss ? 'boss' : 'gold'); bar.ghost.setAlpha(boss ? 1 : 0); }
+    this.bossStage = boss; this.bossWas = b;
+    if (boss) {
+      bar.set(b ? b.hp / b.maxHp : clamp((CFG.stage.bossDelay - S.bossT) / 0.6, 0, 1), rdt);   // fills up while he is announced
       const name = this.isHydra() ? 'HYDRA' : 'BOSS';
-      this.bossTxt.setText(b ? (b.immune ? (b.hydra ? 'KILL THE HEADS! ' : 'CHARGING! ') : name + ' ') + fmt(Math.max(0, Math.ceil(b.hp))) + ' / ' + fmt(Math.round(b.maxHp)) : name).setColor(b?.immune ? GOLD : '#ffffff');
-    }
-    this.bossWas = b;
-    const down = this.isBossStage() ? BOSS_H : 0; this.topY += (down - this.topY) * Math.min(1, rdt * 14); if (Math.abs(down - this.topY) < 1) this.topY = down;
-    for (const q of this.topLow) q.y = Math.round(this.topY / 2) * 2;
+      this.progTxt.setText(b ? (b.immune ? (b.hydra ? 'KILL THE HEADS! ' : 'CHARGING! ') : name + ' ') + fmt(Math.max(0, Math.ceil(b.hp))) + ' / ' + fmt(Math.round(b.maxHp)) : name).setColor(b?.immune ? GOLD : CREAM);
+    } else { bar.set(S.kills / this.killsNeeded(), rdt); this.progTxt.setText(S.kills + ' / ' + this.killsNeeded()).setColor(CREAM); }
     // counters
     this.coinPop = Math.max(0, (this.coinPop || 0) - rdt * 7); this.goldRed = Math.max(0, (this.goldRed || 0) - rdt); this.resRed = Math.max(0, (this.resRed || 0) - rdt);
     this.goldTxt.hop = this.coinPop; this.goldTxt.setColor(this.goldRed > 0 ? '#ff8a70' : GOLD).x = LIST_X + 36 + (this.goldRed > 0 ? Math.round(Math.sin(this.clock * 60) * 3) : 0);
