@@ -96,8 +96,7 @@ const netTone = (x, y) => ((Math.round(x + y) % 4 === 0 || Math.round(x - y) % 4
 { const p = new Px(37, 31); for (let y = 0; y < 31; y++) for (let x = 0; x < 37; x++) { const q = Math.hypot((x - 18) / 18, (y - 15) / 15); if (q <= 1 && q > 0.8) p.set(x, y, q > 0.94 || q < 0.86 ? '#6a4414' : '#f2c84a'); } add('halo', p); }
 // small signs above an enemy's head: caught in a net, shield holds, shield broken
 const STATUS = { net: ['..kkkkk..', '.kLkLkLk.', 'kLkLkLkLk', 'kkLkLkLkk', 'kLkLkLkLk', '.kLkLkLk.', '..kkkkk..'],
-  hold: ['kkkkkkkkk', 'kLLLLMMMk', 'kLLLMMMDk', 'kLLLMMMDk', '.kLLMMDk.', '..kLMDk..', '...kkk...'],
-  crack: ['kkkkkkkkk', 'kLLLkMMMk', 'kLLkMMMDk', 'kLLLkMMDk', '.kLkMMDk.', '..kLkDk..', '...kkk...'] };
+  hold: ['kkkkkkkkk', 'kLLLLMMMk', 'kLLLMMMDk', 'kLLLMMMDk', '.kLLMMDk.', '..kLMDk..', '...kkk...'] };
 for (const [k, rows] of Object.entries(STATUS)) { const p = new Px(9, 7); p.map(rows, 0, 0, { k: '#2b1d1a', L: '#ecd8b4', M: '#c09a68', D: '#8a6440' }); add('sign_' + k, p); }
 // a shield's strength: one solid band that gets shorter as the shield breaks, in eight steps
 for (const [name, r] of [['s', 12], ['m', 17], ['l', 27]]) for (let n = 1; n <= 8; n++) {

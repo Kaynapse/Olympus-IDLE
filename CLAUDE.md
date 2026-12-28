@@ -19,6 +19,7 @@ Game development should always check if using game-dev skills would help the com
 - Health bars only on damaged enemies, giants (elites) and bosses.
 - Text is for information the player can't get elsewhere; feelings are shown with motion, colour and sound. No new arena text without removing one.
 - Damage numbers, default "few": killing blows on giants, hydra heads and bosses, and boss damage merged per second. Never for damage the hero takes. Merged per target, fanned out, capped (about 25).
+- Announcements share one slot in the upper arena: one at a time, 3 s apart, the more important one wins, the rest is dropped (`RANK` in `view.js`).
 - Status is shown by effects, not words. At most one dashed circle style on screen.
 - Nothing (coins, glory, popups, tips) flies or sits over panel text. No tips on boss stages or over the gate.
 

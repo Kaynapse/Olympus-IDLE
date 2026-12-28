@@ -16,7 +16,7 @@ const TYPE = {
   bar:      ['semi', 17, 1.5],   // labels on moving bars
   // over the arena: damage numbers, then words
   hit: ['bold', 20, 2], crit: ['bold', 27, 2], huge: ['bold', 34, 2.5],
-  say: ['title', 20, 2], word: ['title', 26, 2], shout: ['title', 34, 2.5], boss: ['title', 42, 3],
+  word: ['title', 26, 2], shout: ['title', 34, 2.5], boss: ['title', 42, 3],
 };
 const FACE = { title: [400, 'Marcellus', 'Marcellus-Regular'], medium: [500, 'Barlow Semi Condensed', 'BarlowSemiCondensed-Medium'], semi: [600, 'Barlow Semi Condensed', 'BarlowSemiCondensed-SemiBold'], bold: [700, 'Barlow Semi Condensed', 'BarlowSemiCondensed-Bold'] };
 // a font that fails to load falls back to the phone's own, so the game always starts
@@ -105,6 +105,7 @@ const LOOK = { walker: 'foe', runner: 'run', brute: 'giant', head: 'head' };
 const roman = (n) => [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']].reduce((s, [v, c]) => { while (n >= v) { s += c; n -= v; } return s; }, '');
 // normal capitals in lists
 const nice = (s) => s.toLowerCase().replace(/^\w/, (c) => c.toUpperCase()).replace(/\bhp\b/g, 'HP').replace(' mars', ' Mars');
+const RANK = ['defeat', 'boss', 'trial', 'trialWon', 'slain', 'roar', 'rome', 'unlock', 'joined', 'double'];   // announcements, most important first
 const TAU = Math.PI * 2, STEP = [0, 1, 0, 2];
 const turn = (k, a) => ((Math.round(a / TAU * ART.turns[k]) % ART.turns[k]) + ART.turns[k]) % ART.turns[k];
 const facing = (x, y, tx, ty) => Math.atan2(tx - x, -(ty - y));
@@ -161,7 +162,7 @@ Object.assign(Play.prototype, {
     if (!this.textures.exists('art')) this.textures.addAtlas('art', SHEET, { frames: Object.fromEntries(Object.entries(ART.map).map(([k, [x, y, w, h, l, t, fw, fh]]) => [k, { frame: { x, y, w, h }, rotated: false, trimmed: true, spriteSourceSize: { x: l, y: t, w, h }, sourceSize: { w: fw, h: fh } }])) });
     if (matchMedia('(prefers-reduced-motion: reduce)').matches && !loadSave().opt) Object.assign(this.S.opt, { shake: 0.4, flash: 0 });
     this.flying = { grain: 0, stone: 0, den: 0 };   // collected but still in the air: hidden from the counters
-    this.men = new Map(); this.anims2 = []; this.cheers = {}; this.tipQ = []; this.modals = []; this.btns = [];
+    this.men = new Map(); this.anims2 = []; this.slotT = 0; this.tipQ = []; this.modals = []; this.btns = [];
     this.shotSeen = 1e9; this.aim = 0; this.loose = 0; this.kick = { x: 0, y: 0 }; this.crowdT = 0; this.party = 0; this.gasp = 0; this.hurtGlow = 0; this.goldShown = this.S.gold;
     this.allyCd = { net: 1, shield: 1, wolf: 1 };
     this.buildPanel();
@@ -355,7 +356,7 @@ Object.assign(Play.prototype, {
     // words and numbers don't shake, so they stay readable
     const o = this.over = this.add.container(0, AY).setDepth(8);
     this.nums = Array.from({ length: 30 }, () => this.txt(o, 0, 0, '', 'hit', CREAM, 0.5, 0.5, true).setVisible(false));
-    this.bannerTxt = this.txt(o, W / 2, 160, '', 'shout', CREAM, 0.5, 0.5, true).setAlpha(0);
+    this.sayTxt = this.txt(o, W / 2, 150, '', 'shout', CREAM, 0.5, 0.5, true).setAlpha(0);
     this.lost = this.add.container(0, 0).setAlpha(0); o.add(this.lost);
     this.lostBg = this.plate(this.lost, 60, 6, W - 120, 80, 'dark');
     this.lostTxt = [this.txt(this.lost, W / 2, 24, '', 'title', '#ffb09a', 0.5), this.txt(this.lost, W / 2, 40, '', 'body', CREAM, 0.5, 0)];
@@ -423,7 +424,7 @@ Object.assign(Play.prototype, {
   },
   openTab(k) {
     const open = k === 'hero' || (k === 'rome' ? this.romeOpen() : this.trialsOpen());
-    if (!open) return this.cheer('locked', (k === 'rome' ? 'ROME opens after stage ' + R.openBoss : 'TRIALS open after stage ' + CFG.trials.t.string.at), W / 2, AH - 60, 'word', CREAM, 900);
+    if (!open) return this.note(k === 'rome' ? 'ROME opens after stage ' + R.openBoss : 'TRIALS open after stage ' + CFG.trials.t.string.at);
     this.S.tab = k;
     this.refresh(); this.redraw();
   },
@@ -439,7 +440,7 @@ Object.assign(Play.prototype, {
     r.icon.setScale(2.7, 1.1); this.tweens.add({ targets: r.icon, scaleX: 2, scaleY: 2, duration: 380, ease: 'Back.easeOut' });
     for (const x of [-22, 0, 22]) this.flip('dust', 5, r.L.c, r.icon.x + x, r.y + 53, 14);
     if (this.houseLook(r.k) !== was && n) this.flip('hit', 4, r.L.c, r.icon.x, r.y + 29, 12, 3);
-    if (R.b[r.k].prod && R.doubleAt.includes(this.S.b[r.k])) this.cheer('double', R.b[r.k].name + ' DOUBLED!', W / 2, 200, 'shout', GOLD, 1300);
+    if (R.b[r.k].prod && R.doubleAt.includes(this.S.b[r.k])) this.cheer('double', R.b[r.k].name + ' DOUBLED!', GOLD, 'shout', 1300);
     this.saveGame();
     this.refresh();
   },
@@ -520,7 +521,7 @@ Object.assign(Play.prototype, {
   // a heart breaks in two above the hero
   fxHeart() {
     for (const d of [-1, 1]) {
-      const h = this.pic(this.gFx, HC.x, HC.y - 54, 's_heart', 3), w = h.frame.realWidth;
+      const h = this.pic(this.gFx, HC.x, HC.y - 58, 's_heart', 4), w = h.frame.realWidth;
       h.setCrop(d < 0 ? 0 : w / 2, 0, w / 2, h.frame.realHeight);
       this.tweens.add({ targets: h, x: h.x + d * 22, y: h.y + 26, rotation: d * 0.7, delay: 160, duration: 520, ease: 'Quad.easeIn' });
       this.tweens.add({ targets: h, alpha: 0, delay: 460, duration: 240, onComplete: () => h.destroy() });
@@ -576,7 +577,12 @@ Object.assign(Play.prototype, {
     else if (k === 'wolf') { const w = this.wolf; w.run = { x: x - Math.sign(x - w.x) * 16, y, t: 0, fx: w.x, fy: w.y }; }
     else { const d = Math.hypot(x - a.x, y - a.y) || 1; o.ox = (x - a.x) / d * 16; o.oy = (y - a.y) / d * 16; this.flip('hit', 4, this.gFx, x, y, 22); }
   },
-  fxGlory() { for (const q of [this.gloryTxt, this.gloryPic]) this.tweens.killTweensOf(q); this.tweens.add({ targets: this.gloryTxt, bump: { from: 1, to: 0 }, duration: 320, ease: 'Quad.easeOut' }); this.tweens.add({ targets: this.gloryPic, scale: { from: 3, to: 2 }, duration: 320, ease: 'Back.easeOut' }); },
+  // the counter hops and lights up, its laurel pops
+  fxGlory() {
+    const t = this.gloryTxt.setColor('#ffe9b0'), l = this.gloryPic; this.tweens.killTweensOf([t, l]);
+    this.tweens.add({ targets: t, hop: { from: 1, to: 0 }, duration: 320, onComplete: () => t.setColor(GLORY) });
+    this.tweens.add({ targets: l, scale: { from: 3, to: 2 }, duration: 320, ease: 'Back.easeOut' });
+  },
   petals(n) { for (let i = 0; i < n; i++) this.bit(rnd(0, W), rnd(-60, 120), rnd(-30, 30), rnd(60, 150), rnd(1.2, 2.4), [0xac4430, 0xd06c4a, 0xece2c4, 0xf2d27a][i % 4], 4, 20); },
 
   // Damage numbers. "few" (the default): only the blow that kills a giant, a hydra head or a boss, and what a boss loses, added up once a second.
@@ -640,32 +646,30 @@ Object.assign(Play.prototype, {
         this.refresh();
       } }] });
   },
-  // one reusable text per kind, so a 5-kill swing doesn't stack five labels
-  cheer(kind, s, x, y, size, color, hold) {
-    const t = this.cheers[kind] || (this.cheers[kind] = this.txt(this.over, x, y, '', size, color, 0.5, 0.5, true));
-    this.tweens.killTweensOf(t);
-    this.over.bringToTop(t);
-    t.setText(s).face(size).setColor(color).setPosition(x, y).setAlpha(1).bump = 1;
-    this.tweens.add({ targets: t, bump: 0, duration: 160 });
-    this.tweens.add({ targets: t, alpha: 0, delay: 200 + hold, duration: 250 });
+  // THE ANNOUNCEMENTS: one slot in the upper arena, one message at a time, at least 3 s apart. A more important one replaces what is there, anything else is dropped, never queued.
+  claim(kind, hold) {
+    const now = this.clock || 0, rank = RANK.indexOf(kind);
+    if (now < this.slotT && rank >= this.slotRank) return false;
+    this.slotRank = rank; this.slotT = now + Math.max(3, hold / 1000 + 0.5);
+    this.tweens.killTweensOf([this.sayTxt, this.lost]); this.sayTxt.setAlpha(0); this.lost.setAlpha(0);
+    return true;
+  },
+  cheer(kind, s, color, size, hold) {
     if (kind === 'roar') { this.petals(60); this.buzz([20, 30, 20]); }
     if (kind === 'slain' || kind === 'trialWon') { this.party = 3; this.petals(60); }
+    if (!this.claim(kind, hold)) return;
+    const t = this.sayTxt.setText(s).face(size).setColor(color).setAlpha(1); t.bump = 1;
+    this.tweens.add({ targets: t, bump: 0, duration: 180 });
+    this.tweens.add({ targets: t, alpha: 0, delay: 200 + hold, duration: 250 });
   },
-  banner(s, color, size, hold) {
-    const t = this.bannerTxt;
-    this.tweens.killTweensOf(t);
-    t.setText(s).setColor(color).face(size).setAlpha(1).bump = 1;
-    this.tweens.add({ targets: t, bump: 0, duration: 200 });
-    this.tweens.add({ targets: t, alpha: 0, delay: 260 + hold, duration: 200 });
-  },
-  // a short note at the top of the arena, clear of the fight, gone after 2.5 s
-  defeat(title, why) {
+  // a short note at the top of the arena, clear of the fight. It beats every other message
+  defeat(title, why, hold = 2250) {
+    this.slotT = 0; this.claim('defeat', hold);
     const c = this.lost, [a, b] = this.lostTxt;
-    this.tweens.killTweensOf([c, this.bannerTxt]); this.bannerTxt.setAlpha(0);
     a.setText(title); b.setText(why); this.lostBg.setSize(this.lostBg.width, Math.ceil((b.height + 50) / 2));
     this.over.bringToTop(c.setAlpha(1).setY(-40));
     this.tweens.add({ targets: c, y: this.isBossStage() ? BOSS_H : 0, duration: 200, ease: 'Back.easeOut' });
-    this.tweens.add({ targets: c, alpha: 0, delay: 2250, duration: 250 });
+    this.tweens.add({ targets: c, alpha: 0, delay: hold, duration: 250 });
   },
   // Each tip shows once per save: 4 s in a strip at the bottom of the panel, one at a time. Never on boss stages or under the defeat note: it waits. A tap closes it.
   tip(k, s) {
@@ -673,7 +677,7 @@ Object.assign(Play.prototype, {
     this.S.tips[k] = 1;
     this.tipQ.push({ s });
   },
-  note(s) { this.tipQ.unshift({ s, always: true }); },   // for testing: shows at once, on any stage
+  note(s) { if (this.tipQ[0]?.s !== s) this.tipQ.unshift({ s, always: true }); },   // shows at once, on any stage
   tipTick(dt) {
     const q = this.tipQ[0], b = this.tipBar ||= this.button(this.add.container(0, 0).setDepth(12), LIST_X, 0, LIST_W, 56, 'dark', '', 'body', () => { this.tipLeft = 0; });
     if (!this.tipNow) b.show(false);
@@ -896,7 +900,7 @@ Object.assign(Play.prototype, {
       const S = this.S;
       if (!S.trial) { S.hype = 100; S.roar = CFG.hype.roarTime; S.tier = this.hypeTier(); }   // no Glory, so reopening can't farm it
       this.shake(0.6);
-      this.cheer('roar', 'ROME WELCOMES YOU!', W / 2, 200, 'shout', GOLD, 1500);
+      this.cheer('roar', 'ROME WELCOMES YOU!', GOLD, 'shout', 1500);
       this.refresh();
     });
   },
@@ -908,7 +912,7 @@ Object.assign(Play.prototype, {
       const b = m.button(W / 2, top, 472, 112, 'cream', '', () => {
         S.team[k]++;
         m.close();
-        this.cheer('joined', a.short + (l ? ' LEVEL ' + (l + 1) + '!' : ' JOINS YOU!'), W / 2, 200, 'shout', LIME, 1300);
+        this.cheer('joined', a.short + (l ? ' LEVEL ' + (l + 1) + '!' : ' JOINS YOU!'), LIME, 'shout', 1300);
         this.party = 1.5;
         this.refresh(); this.saveGame();
       });

@@ -121,7 +121,7 @@ const CFG = {
   stage: {
     kills: 10, killsEvery: 10, killsMax: 20,   // kills to clear a stage: +1 every killsEvery stages. Gold per kill shrinks to match
     bossEvery: 10,
-    bossDelay: 1.6,         // seconds between the banner and the boss spawning. The banner waits for an empty arena
+    bossDelay: 1.6,         // seconds between his announcement and the boss spawning. It waits for an empty arena
     hpGrowth: 1.14,        // enemy HP per stage
     dmgGrowth: 1.09,        // enemy damage per stage
     goldGrowth: 1.10,       // gold per kill per stage (below hpGrowth = eventual wall)
@@ -304,14 +304,14 @@ class Play extends Phaser.Scene {
     if (S.trial && S.stage >= this.rule().goal) return this.endTrial(true);
     if (S.stage === S.best && !S.trial) this.addGlory(this.isBossStage() ? R.glory.bossStep * S.stage / CFG.stage.bossEvery : R.glory.stage);
     if (this.isHydra()) {
-      this.cheer('slain', 'HYDRA SLAIN!', CFG.W / 2, 200, 'shout', '#c8e08a', 1800);
+      this.cheer('slain', 'HYDRA SLAIN!', '#c8e08a', 'shout', 1800);
       this.addGlory(CFG.hydra.glory);
     }
     S.stage++;
     S.kills = 0;
     S.best = Math.max(S.best, S.stage);
     this.enterStage();
-    if (!wasOpen && this.romeOpen()) this.cheer('god', 'ROME OPENS!', CFG.W / 2, 200, 'shout', '#f2d27a', 1800);
+    if (!wasOpen && this.romeOpen()) this.cheer('rome', 'ROME OPENS!', '#f2d27a', 'shout', 1800);
   }
 
   // who landed the last hit, and an upgrade that answers it
@@ -345,7 +345,7 @@ class Play extends Phaser.Scene {
     if (SWARM) return this.fillSwarm();
     if (this.isBossStage()) {
       if (S.bossT <= 0 || S.enemies.some((e) => !e.dead)) return;   // he waits until the last of the previous stage is dead
-      if (S.bossT === CFG.stage.bossDelay) this.banner(this.isHydra() ? 'THE HYDRA' : 'BOSS INCOMING', '#ff5a3c', 'boss', 1040);
+      if (S.bossT === CFG.stage.bossDelay) this.cheer('boss', this.isHydra() ? 'THE HYDRA' : 'BOSS INCOMING', '#ff5a3c', 'boss', 1040);
       if ((S.bossT -= dt) <= 0) S.boss = this.spawnEnemy('boss');
       return;
     }
@@ -589,10 +589,7 @@ class Play extends Phaser.Scene {
       d = Math.max(0, e.hp - e.maxHp * e.gates.shift());
       e.immune = true;
       if (e.boss && this.isHydra()) this.growHeads(e, CFG.hydra.heads.at(-1 - e.gates.length));
-      else {
-        e.wind = CFG.boss.windup;
-        this.cheer('charge', 'CHARGE!', CFG.W / 2, 150, 'shout', '#f2d27a', 700);
-      }
+      else e.wind = CFG.boss.windup;
       if (e.wind && e.boss) this.tip('charge', 'At some health marks the boss\ncan\'t be hurt until it has charged you.');
     }
     if (e.boss) this.addHype(CFG.hype.bossFull * Math.min(d, e.hp) / e.maxHp);
@@ -653,7 +650,7 @@ class Play extends Phaser.Scene {
       S.roars++;
       if (!S.trial) this.addGlory(R.glory.roar);
       this.shake(0.8);
-      this.cheer('roar', 'THE CROWD ROARS!', CFG.W / 2, 200, 'shout', '#f2d27a', 1300);
+      this.cheer('roar', 'THE CROWD ROARS!', '#f2d27a', 'shout', 1300);
     }
   }
 
@@ -715,7 +712,7 @@ class Play extends Phaser.Scene {
     this.tip('glory', 'New stages and crowd roars earn GLORY.\nIt unlocks buildings in Rome.');
     this.fxGlory(n);
     const now = BK.find((k) => S.glory >= this.gloryNeed(k) && !was.includes(k));
-    if (now && this.romeOpen()) this.cheer('unlock', R.b[now].name + (S.b[now] ? ': NEW TIER' : ' UNLOCKED'), CFG.W / 2, 290, 'word', '#e0b872', 1400);
+    if (now && this.romeOpen()) this.cheer('unlock', R.b[now].name + (S.b[now] ? ': NEW TIER' : ' UNLOCKED'), '#e0b872', 'word', 1400);
   }
 
   away(s) {
@@ -748,7 +745,7 @@ class Play extends Phaser.Scene {
     const S = this.S, { gold, stage, kills, best, deaths, lv } = S;
     S.main = { gold, stage, kills, best, deaths, lv };
     this.switchRun(k, { gold: 0, stage: 1, kills: 0, best: 1, deaths: 0, lv: Object.fromEntries(UP.map((u) => [u.k, 0])) });
-    this.cheer('trial', CFG.trials.t[k].name, CFG.W / 2, 200, 'shout', '#cbb0e8', 1500);
+    this.cheer('trial', CFG.trials.t[k].name, '#cbb0e8', 'shout', 1500);
   }
   endTrial(win, why) {
     const S = this.S, k = S.trial, t = CFG.trials.t[k], main = S.main, at = S.stage;
@@ -757,7 +754,8 @@ class Play extends Phaser.Scene {
     S.tried[k] = Math.max(S.tried[k] || 0, at);
     if (win) S.done[k] = true;
     this.switchRun(null, main);
-    this.cheer(win ? 'trialWon' : 'trialLost', win ? 'TRIAL WON!\n' + t.win : 'TRIAL FAILED\nstage ' + at + ' of ' + t.goal + (why ? '\n' + why : ''), CFG.W / 2, 290, win ? 'shout' : 'word', win ? '#c8e08a' : '#ffb09a', win ? 2200 : 5000);
+    if (win) this.cheer('trialWon', 'TRIAL WON!\n' + t.win, '#c8e08a', 'shout', 2200);
+    else this.defeat('TRIAL FAILED: stage ' + at + ' of ' + t.goal, why || '', 4500);
     this.refresh();
   }
   switchRun(k, run) {
@@ -878,5 +876,5 @@ const NO_DRAW = {
   coin(x, y, amount) { this.S.gold += amount; },
   fxShot(t, n, land) { land(); },
 };
-for (const f of ['refresh', 'banner', 'defeat', 'cheer', 'dmgNumber', 'tip', 'shake', 'hitStop', 'saveGame', 'showAway',
+for (const f of ['refresh', 'defeat', 'cheer', 'dmgNumber', 'tip', 'shake', 'hitStop', 'saveGame', 'showAway',
   'fxHit', 'fxKill', 'fxHurt', 'fxDeath', 'fxBite', 'fxShield', 'fxSign', 'fxPierce', 'fxAlly', 'fxGlory', 'fxBuy', 'fxImmune', 'fxHeart', 'fxClose']) NO_DRAW[f] = () => {};
