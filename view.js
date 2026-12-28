@@ -178,7 +178,7 @@ Object.assign(Play.prototype, {
     window.addEventListener('pagehide', () => this.saveGame());
     let wait; window.addEventListener('resize', () => { clearTimeout(wait); wait = setTimeout(() => { if (fitH() !== CFG.H || Math.abs(fitK() - K) > 1e-3) this.relayout(); }, 150); });
     // the music loads after the game is up, and browsers allow sound only after a tap
-    this.load.audio('march', 'music/roman-march.ogg'); this.load.once('complete', () => this.playMusic()); this.load.start();
+    this.load.audio('march', 'music/roman-march.ogg'); this.load.audio('cheer', 'sounds/cheer.ogg'); this.load.once('complete', () => this.playMusic()); this.load.start();
     this.input.once('pointerup', () => { this.tapped = true; this.playMusic(); });
     const at = (p) => ({ id: p.id, x: p.x / K, y: p.y / K, wasCanceled: p.wasCanceled });   // fingers come in screen pixels
     this.input.on('pointerdown', (p) => this.touch(at(p)));
@@ -194,6 +194,14 @@ Object.assign(Play.prototype, {
     if (!this.tapped || !this.cache.audio.exists('march')) return;
     const m = this.march = this.march || this.sound.add('march', { loop: true, volume: 0.5 });
     if (document.hidden || !this.S.opt.music) m.pause(); else if (m.isPaused) m.resume(); else if (!m.isPlaying) m.play();
+  },
+
+  // a sound effect, never twice within gap seconds. Quiet until the first tap, like the music
+  sfx(name, gap = 0) {
+    const now = performance.now() / 1000, last = this.heard ||= {};
+    if (!this.tapped || !this.S.opt.sfx || document.hidden || !this.cache.audio.exists(name) || now - (last[name] ?? -1e9) < gap) return;
+    last[name] = now;
+    this.sound.play(name, { volume: 0.6 * this.S.opt.sfx, rate: rnd(0.95, 1.05) });
   },
 
   // only the list below the arena grows and shrinks with the screen
@@ -817,9 +825,9 @@ Object.assign(Play.prototype, {
     if (this.paused) return;
     const S = this.S, O = S.opt, m = this.modal(480, 758, 'MENU');
     m.button(W / 2, 68, 420, 62, 'gold', 'Back to the game', () => { m.close(); this.saveGame(); });
-    const names = { music: () => 'Music: ' + (O.music ? 'on' : 'off'), shake: () => 'Shake: ' + (O.shake > 0.9 ? 'full' : O.shake ? 'low' : 'off'), flash: () => 'Flashes: ' + (O.flash ? 'full' : 'soft'), buzz: () => 'Vibration: ' + (O.buzz ? 'on' : 'off'), hits: () => 'Damage numbers: ' + ['off', 'few', 'all'][O.hits] };
-    const opt = (k, x, y, w, next) => { const b = m.button(x, y, w, 56, 'brown', names[k](), () => { O[k] = next(); b.set('brown', names[k]()); if (k === 'shake') this.shake(0.7); if (k === 'buzz') this.buzz(40); if (k === 'music') this.playMusic(); }); };
-    opt('music', W / 2, 146, 420, () => (O.music ? 0 : 1));
+    const names = { music: () => 'Music: ' + (O.music ? 'on' : 'off'), sfx: () => 'Sounds: ' + (O.sfx > 0.9 ? 'full' : O.sfx ? 'low' : 'off'), shake: () => 'Shake: ' + (O.shake > 0.9 ? 'full' : O.shake ? 'low' : 'off'), flash: () => 'Flashes: ' + (O.flash ? 'full' : 'soft'), buzz: () => 'Vibration: ' + (O.buzz ? 'on' : 'off'), hits: () => 'Damage numbers: ' + ['off', 'few', 'all'][O.hits] };
+    const opt = (k, x, y, w, next) => { const b = m.button(x, y, w, 56, 'brown', names[k](), () => { O[k] = next(); b.set('brown', names[k]()); if (k === 'shake') this.shake(0.7); if (k === 'buzz') this.buzz(40); if (k === 'music') this.playMusic(); if (k === 'sfx') this.sfx('cheer'); }); };
+    opt('music', 162, 146, 204, () => (O.music ? 0 : 1)); opt('sfx', 378, 146, 204, () => (O.sfx > 0.9 ? 0.4 : O.sfx ? 0 : 1));
     opt('shake', 162, 210, 204, () => (O.shake > 0.9 ? 0.4 : O.shake ? 0 : 1)); opt('flash', 378, 210, 204, () => (O.flash ? 0 : 1));
     if (navigator.vibrate) opt('buzz', 162, 274, 204, () => (O.buzz ? 0 : 1));
     if (document.documentElement.requestFullscreen) m.button(378, 274, 204, 56, 'brown', 'Full screen', () => { m.close(); if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); });

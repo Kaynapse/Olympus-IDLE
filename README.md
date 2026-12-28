@@ -11,6 +11,7 @@ Idle arena defence prototype ("Rome 4"). Plain JavaScript and Phaser 4.3.0 (`lib
 - `jumps.js`: the test saves behind those jumps, generated. After balance changes, remake them with `node tools/simulate.js jumps`.
 - `fonts/`: Marcellus by Astigmatic (stage, section names, row titles, announcements) and Barlow Semi Condensed by Jeremy Tribby (everything else), both Open Font License, see the `-OFL.txt` files. At start the game draws all letters once into one picture, at the exact size of this screen; the sizes are in `TYPE` in `view.js`.
 - `music/roman-march.ogg`: the music, a 2:12 loop without a seam. `tools/make-music.js` holds the notes and writes `music/roman-march.mid`; `tools/render-music.py` turns that into the OGG (needs FluidSynth, the soundfont and Python; see the top of the file). Sounds: FluidR3_GM soundfont by Frank Wen, MIT license.
+- `sounds/`: the sound effects, made from scratch by `tools/make-sounds.py` (needs Python with numpy and soundfile).
 - Arena shape: `CFG.arena` in `game.js` and `R, RY, CY, N` in `tools/bake-art.js` must match.
 - `NOTES.md`: design history, playtest feedback and open questions. It mentions earlier prototypes that are not in this repo.
 
