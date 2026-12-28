@@ -1,7 +1,7 @@
 // THE PICTURE. Draws what the rules in game.js do, and turns taps into purchases. Art comes from art.js (made by tools/bake-art.js).
 // One art pixel is two game px. The arena is drawn in arena px, the same the rules use; AY is where it starts on the screen.
 const W = CFG.W, HC = CFG.hero, AH = CFG.arena.h, AY = 84;
-const HP_Y = AY + AH, HP_H = 12, INFO_Y = HP_Y + HP_H + 2, SCROLL_Y = INFO_Y + 36, LIST_Y = SCROLL_Y + 48, LIST_X = 26, LIST_W = 488, PROG_X = 186, CROWD_Y = 40, CROWD_H = 40, CROWD_W = W - 122, BUY_W = 170, BUY_H = 44, BUY_X = LIST_W - BUY_W - 6;   // every buy button has the same size
+const HP_Y = AY + AH, HP_H = 26, INFO_Y = HP_Y + HP_H + 2, SCROLL_Y = INFO_Y + 36, LIST_Y = SCROLL_Y + 48, LIST_X = 26, LIST_W = 488, PROG_X = 186, CROWD_Y = 40, CROWD_H = 40, CROWD_W = W - 122, BUY_W = 170, BUY_H = 44, BUY_X = LIST_W - BUY_W - 6;   // every buy button has the same size
 const PITCH = 60, ICON_X = 38, TEXT_X = 74, NAME_Y = 20, VAL_Y = 41;   // one row, the same in every list: picture, two lines, button
 const INK = '#2b1d1a', CREAM = '#f4ecd4', GOLD = '#f2d27a', DIM = '#4e3426', MUTED = '#6a5442', LIME = '#c8e08a', GLORY = '#cfa35c';
 // K = screen pixels per game px. The canvas has the screen's real resolution and the camera zooms by K, so everything else still counts in game px
@@ -280,7 +280,8 @@ Object.assign(Play.prototype, {
       this.pic(g, x, HP_Y + HP_H + 26, 'p_shaft').setOrigin(0); this.pic(g, x, HP_Y + HP_H, 'p_cap').setOrigin(0);
       return { foot: this.pic(g, x, 0, 'p_foot').setOrigin(0) };
     });
-    this.hpBar = this.bar(g, 0, HP_Y, W, HP_H, 'red');   // the hero's health: a thin line, its number is in the MAX HP row
+    this.hpBar = this.bar(g, 0, HP_Y, W, HP_H, 'red');   // the hero's health
+    this.hpTxt = this.txt(g, W / 2, HP_Y + HP_H / 2, '', 'bar', CREAM, 0.5, 0.5, true);
     this.heartPics = [0, 1, 2].map((i) => this.pic(g, W / 2 + (i - 1) * 34, HP_Y - 14, 's_heart').setVisible(false));
     this.coinPic = this.pic(g, LIST_X + 14, INFO_Y + 17, 's_coin');
     this.goldTxt = this.txt(g, LIST_X + 36, INFO_Y + 17, '', 'currency', GOLD);
@@ -350,7 +351,7 @@ Object.assign(Play.prototype, {
     const box = CROWD_W + 2; c.add(this.add.nineslice(box, CROWD_Y, 'art', 'bar', (W - 4 - box) / 2, CROWD_H / 2, 2, 2, 2, 2).setOrigin(0).setScale(2));
     this.bonusTxt = this.txt(c, 0, mid, '', 'bonus', GOLD);
     this.bonusPic = this.pic(c, 0, mid, 'coin_0'); this.bonusMid = (box + W - 4) / 2;
-    this.badge = [this.plate(c, 290, mid - 13, 94, 28, 'red'), this.txt(c, 337, mid - 3, '', 'bar', CREAM, 0.5)];
+    this.badge = [this.plate(c, 330, mid - 13, 56, 28, 'red'), this.txt(c, 358, mid - 3, '', 'bar', CREAM, 0.5)];
     this.tierWas = 0; this.tierFlash = 0; this.closeT = 0;
   },
 
@@ -1134,12 +1135,13 @@ Object.assign(Play.prototype, {
     this.bonusPic.x = this.bonusMid - Math.round(this.bonusTxt.width / 2) - 4; this.bonusTxt.x = this.bonusPic.x + 14;
     const streak = S.streak >= H.streakMin && !roar && !losing;
     for (const q of this.badge) q.setVisible(streak);
-    if (streak) this.badge[1].setText('Streak ' + S.streak);
+    if (streak) this.badge[1].setText('x' + S.streak);
     // health
     this.barKick = Math.max(0, (this.barKick || 0) - rdt * 4);
     const kick = Math.round(Math.sin(this.clock * 70) * this.barKick * 5 * S.opt.shake), low = m.hearts ? S.hearts === 1 : S.hp / maxHp < CFG.feel.lowHp;
     this.hpBar.set(m.hearts ? S.hearts / m.hearts : S.hp / maxHp, rdt);
     for (const q of [this.hpBar.back, this.hpBar.fill, this.hpBar.ghost]) q.y = (q === this.hpBar.back ? HP_Y : HP_Y + 2) + kick;
+    this.hpTxt.setText(m.hearts ? '' : 'HP ' + fmt(Math.max(0, Math.ceil(S.hp))) + ' / ' + fmt(Math.round(maxHp))).y = HP_Y + HP_H / 2 + kick;   // three hearts need no number
     this.heartPics.forEach((h, i) => h.setVisible(!!m.hearts && i < S.hearts));
     this.hpBar.fill.setTint(low && !this.paused && Math.sin(this.clock * 6) > 0 ? 0xffb090 : 0xffffff);
     // coloured edges
