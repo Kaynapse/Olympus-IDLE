@@ -1,7 +1,7 @@
 // THE PICTURE. Draws what the rules in game.js do, and turns taps into purchases. Art comes from art.js (made by tools/bake-art.js).
 // One art pixel is two game px. The arena is drawn in arena px, the same the rules use; AY is where it starts on the screen.
 const W = CFG.W, HC = CFG.hero, AH = CFG.arena.h, AY = 78;
-const HP_Y = AY + AH, INFO_Y = HP_Y + 32, TAB_Y = INFO_Y + 38, LIST_Y = TAB_Y + 48, LIST_X = 26, LIST_W = 488, PITCH = 64, NAME_Y = 15, VAL_Y = 38, BOSS_H = 6, CROWD_Y = 36, CROWD_H = 40, CROWD_W = W - 122, BUY_W = 170, BUY_H = 44, BUY_X = LIST_W - BUY_W - 6;   // every buy button has the same size
+const HP_Y = AY + AH, INFO_Y = HP_Y + 32, TAB_Y = INFO_Y + 38, LIST_Y = TAB_Y + 48, LIST_X = 26, LIST_W = 488, PITCH = 64, NAME_Y = 20, VAL_Y = 43, BOSS_H = 6, CROWD_Y = 36, CROWD_H = 40, CROWD_W = W - 122, BUY_W = 170, BUY_H = 44, BUY_X = LIST_W - BUY_W - 6;   // every buy button has the same size
 const INK = '#2b1d1a', CREAM = '#f4ecd4', GOLD = '#f2d27a', DIM = '#4e3426', MUTED = '#6a5442', LIME = '#c8e08a', GLORY = '#cfa35c';
 // K = screen pixels per game px. The canvas has the screen's real resolution and the camera zooms by K, so everything else still counts in game px
 let K = 1;
@@ -212,37 +212,37 @@ Object.assign(Play.prototype, {
     const list = (k, top, n, pitch = PITCH) => { const c = this.add.container(LIST_X, top).setDepth(2); return this.lists[k] = { c, top, pitch, h: n * pitch + 4, y: 0, rows: [] }; };
     // every row: a picture, two or three lines, and one button. Tapping anywhere on the row presses its button
     const row = (L, i, k, act) => {
-      const y = i * L.pitch, h = L.pitch - 4, r = { k, y, h, L, act, bg: this.plate(L.c, 0, y, LIST_W, h, 'cream') };
-      r.flash = this.plate(L.c, 0, y, LIST_W, h, 'flash').setAlpha(0);
-      r.shine = this.px(L.c, 0, y + 2, 14, h - 10, 0xffffff, 0).setVisible(false);
+      const y = i * L.pitch, h = L.pitch, r = { k, y, h, L, act, bg: this.plate(L.c, 0, y, LIST_W, h, 'row') };
+      r.flash = this.plate(L.c, 0, y, LIST_W, h, 'row_flash').setAlpha(0);
+      r.shine = this.px(L.c, 0, y, 14, h - 2, 0xffffff, 0).setVisible(false);
       L.rows.push(r);
       return r;
     };
     const H = list('hero', LIST_Y, UP.length);
     UP.forEach((u, i) => {
       const r = row(H, i, u.k, () => this.tapBuy(r)), y = r.y;
-      r.icon = this.pic(H.c, 34, y + 25, `i_${u.k}_0`); r.x0 = 34;
+      r.icon = this.pic(H.c, 34, y + 30, `i_${u.k}_0`); r.x0 = 34;
       r.name = this.txt(H.c, 68, y + NAME_Y, nice(u.name), 'title', INK); r.lv = this.txt(H.c, 76 + r.name.width, y + NAME_Y + 1, '', 'small', MUTED); r.val = this.txt(H.c, 68, y + VAL_Y, '', 'small', MUTED);
-      r.btn = this.button(H.c, BUY_X, y + 6, BUY_W, BUY_H, 'gold', '', 'body', r.act, { list: H, row: r, hold: () => this.canBuy(u.k) });
+      r.btn = this.button(H.c, BUY_X, y + 9, BUY_W, BUY_H, 'gold', '', 'body', r.act, { list: H, row: r, hold: () => this.canBuy(u.k) });
       this.costs(r, H.c, 1);
-      r.auto = this.button(H.c, BUY_X - 44, y + 10, 38, 36, 'gold', 'A', 'body', () => this.switchAuto(u.k), { list: H });
+      r.auto = this.button(H.c, BUY_X - 44, y + 13, 38, 36, 'gold', 'A', 'body', () => this.switchAuto(u.k), { list: H });
       r.auto.show(false);
     });
     const Rm = list('rome', LIST_Y + 30, BK.length);
     BK.forEach((k, i) => {
       const r = row(Rm, i, k, () => this.tapBuild(r)), y = r.y;
-      r.icon = this.pic(Rm.c, 36, y + 25, `h_${k}_0`); r.x0 = 36;
+      r.icon = this.pic(Rm.c, 36, y + 30, `h_${k}_0`); r.x0 = 36;
       r.name = this.txt(Rm.c, 72, y + NAME_Y, nice(R.b[k].name), 'title', INK); r.lv = this.txt(Rm.c, 0, y + NAME_Y + 1, '', 'small', MUTED); r.val = this.txt(Rm.c, 72, y + VAL_Y, '', 'small', MUTED);
       r.lv.x = 72 + r.name.width + 8;
-      r.btn = this.button(Rm.c, BUY_X, y + 6, BUY_W, BUY_H, 'gold', '', 'body', r.act, { list: Rm, row: r, hold: () => this.canBuild(k) });
+      r.btn = this.button(Rm.c, BUY_X, y + 9, BUY_W, BUY_H, 'gold', '', 'body', r.act, { list: Rm, row: r, hold: () => this.canBuild(k) });
       this.costs(r, Rm.c, 2);
     });
     const T = list('trials', LIST_Y, Object.keys(CFG.trials.t).length);
     Object.entries(CFG.trials.t).forEach(([k, t], i) => {
       const r = row(T, i, k, () => this.tapTrial(r.k)), y = r.y;   // which trial a row shows can change, see drawTrialList
       r.name = this.txt(T.c, 14, y + NAME_Y, nice(t.name), 'title', INK); r.val = this.txt(T.c, 38, y + VAL_Y, '', 'small', MUTED); r.gift = this.pic(T.c, 23, y + VAL_Y + 1, 's_gift');
-      r.btn = this.button(T.c, BUY_X, y + 6, BUY_W, BUY_H, 'gold', '', 'body', r.act, { list: T, row: r });
-      r.sign = this.pic(T.c, BUY_X + BUY_W / 2, y + 26, 's_lock');
+      r.btn = this.button(T.c, BUY_X, y + 9, BUY_W, BUY_H, 'gold', '', 'body', r.act, { list: T, row: r });
+      r.sign = this.pic(T.c, BUY_X + BUY_W / 2, y + 30, 's_lock');
     });
     this.thumb = this.px(null, LIST_X + LIST_W + 1, LIST_Y, 4, 40, 0xd9a63e).setDepth(3);
 
@@ -429,8 +429,8 @@ Object.assign(Play.prototype, {
     r.icon.setFrame(`h_${r.k}_${this.houseLook(r.k)}`).setAlpha(1);
     this.tweens.killTweensOf(r.icon);
     r.icon.setScale(2.7, 1.1); this.tweens.add({ targets: r.icon, scaleX: 2, scaleY: 2, duration: 380, ease: 'Back.easeOut' });
-    for (const x of [-22, 0, 22]) this.flip('dust', 5, r.L.c, r.icon.x + x, r.y + 48, 14);
-    if (this.houseLook(r.k) !== was && n) this.flip('hit', 4, r.L.c, r.icon.x, r.y + 24, 12, 3);
+    for (const x of [-22, 0, 22]) this.flip('dust', 5, r.L.c, r.icon.x + x, r.y + 53, 14);
+    if (this.houseLook(r.k) !== was && n) this.flip('hit', 4, r.L.c, r.icon.x, r.y + 29, 12, 3);
     if (R.b[r.k].prod && R.doubleAt.includes(this.S.b[r.k])) this.cheer('double', R.b[r.k].name + ' DOUBLED!', W / 2, 200, 'shout', GOLD, 1300);
     this.saveGame();
     this.refresh();
@@ -698,7 +698,7 @@ Object.assign(Play.prototype, {
   afford(r, ok) {
     if (ok && r.ok === false && !r.shine.visible) { r.shine.setVisible(true).setAlpha(0.55).x = 4; this.tweens.add({ targets: r.shine, x: LIST_W - 20, alpha: 0.1, duration: 420, ease: 'Sine.easeInOut', onComplete: () => r.shine.setVisible(false) }); }
     r.ok = ok;
-    r.bg.wear(ok ? 'b_cream' : 'b_tan');
+    r.bg.wear(ok ? 'b_row' : 'b_row_off');
     for (const t of [r.lv, r.val]) t?.setColor(ok ? MUTED : DIM);   // darker on the darker plate, so it stays readable
   },
   fit(t, s, room) { t.setText(s); if (t.width > room) t.setText(s.replace(' > ', '>')); return t; },
@@ -768,7 +768,7 @@ Object.assign(Play.prototype, {
       r.gift.setVisible(!locked);
       r.sign.setVisible(won || locked).setFrame(won ? 's_laurel' : 's_lock');
       r.btn.show(!won && !locked);
-      for (const q of [r.bg, r.gift]) q.setAlpha(won || locked ? 0.7 : 1);   // dimmed, but the words stay readable
+      for (const q of [r.bg, r.gift]) q.setAlpha(won || locked ? 0.86 : 1);   // dimmed, but the words stay readable
       r.btn.set(here ? 'red' : ready ? 'gold' : 'grey', armed ? 'SURE?' : here ? 'GIVE UP' : ready ? 'START' : 'BUSY', ready ? INK : CREAM);
     }
   },

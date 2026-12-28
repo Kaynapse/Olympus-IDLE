@@ -160,13 +160,15 @@ for (const [k, draw] of Object.entries(HOUSE)) for (let t = 0; t < 5; t++) { con
 
 // ---------- menu pieces ----------
 // plates are stretched from their middle: 3 px borders, the bottom 5 px hold the lower edge and the shadow
-const PLATE = { cream: ['#e6d6ac', '#f6ecce', '#c4b080'], tan: ['#b8a37c', '#ccb890', '#9a8662'], gold: ['#d9a63e', '#f2d27a', '#a06e22'], dim: ['#6e5028', '#8a6836', '#523a1c'], grey: ['#6e5c46', '#86725a', '#564634'], brown: ['#8a6a48', '#a88660', '#6a4c36'], red: ['#ac4430', '#d06c4a', '#852d24'], green: ['#66783a', '#94a45a', '#46582a'], dark: ['#3a261c', '#4c3226', '#2f1f17'], flash: ['#fff6d8', '#ffffff', '#f2d27a'] };
+const PLATE = { cream: ['#e6d6ac', '#f6ecce', '#c4b080'], gold: ['#d9a63e', '#f2d27a', '#a06e22'], dim: ['#6e5028', '#8a6836', '#523a1c'], grey: ['#6e5c46', '#86725a', '#564634'], brown: ['#8a6a48', '#a88660', '#6a4c36'], red: ['#ac4430', '#d06c4a', '#852d24'], green: ['#66783a', '#94a45a', '#46582a'], dark: ['#3a261c', '#4c3226', '#2f1f17'], flash: ['#fff6d8', '#ffffff', '#f2d27a'] };
 for (const [k, [c, hi, lo]] of Object.entries(PLATE)) for (const down of [0, 1]) {
   const p = new Px(12, 14), y = down * 2; if (!down) p.rect(1, 12, 10, 2, '#2f1f17');
   p.rect(0, y + 1, 12, 10, OUT); p.rect(1, y, 10, 12, OUT); p.rect(1, y + 1, 10, 10, down ? lo : c); p.rect(1, y + 1, 10, 1, down ? c : hi); p.rect(1, y + 9, 10, 2, lo);
   if (down) p.rect(1, y + 2, 10, 7, c);
   add(`b_${k}${down ? '_d' : ''}`, p);
 }
+// list rows are flat, with one thin line under each, so the list reads as one calm surface
+for (const [k, c, lo] of [['row', '#e0cfa2', '#c4b080'], ['row_off', '#c6b184', '#a8946a'], ['row_flash', '#fff6d8', '#f2d27a']]) { const p = new Px(12, 14); p.rect(0, 0, 12, 14, c); p.rect(0, 13, 12, 1, lo); add('b_' + k, p); }
 { const p = new Px(5, 14); p.rect(0, 0, 5, 14, OUT); p.rect(1, 1, 3, 12, '#3a261c'); p.rect(1, 1, 3, 1, '#2f1f17'); add('bar', p); }
 for (const k of ['red', 'gold', 'bronze', 'steel', 'blue', 'linen']) { const p = new Px(1, 12); for (let j = 0; j < 12; j++) p.set(0, j, RAMP[k][j === 0 ? 3 : j > 9 ? 1 : 2]); add('fill_' + k, p); }
 { const p = new Px(1, 12); for (let j = 0; j < 12; j++) p.set(0, j, j === 0 ? '#ff8a6a' : j > 9 ? '#a82418' : '#dc3a28'); add('fill_boss', p); }
