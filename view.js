@@ -484,7 +484,7 @@ Object.assign(Play.prototype, {
   },
   fxHit(e, crit) {
     const s = this.men.get(e), a = Math.atan2(e.y - HC.y, e.x - HC.x), f = CFG.feel;
-    e.flash = f.flashS;
+    e.flash = f.flashS * (crit ? 1.8 : 1);
     if (s) { const k = e.boss ? 2 : e.type === 'brute' ? 3 : 5; s.ox = Math.cos(a) * k * (crit ? 1.8 : 1); s.oy = Math.sin(a) * k * (crit ? 1.8 : 1); s.sq = crit ? 0.22 : 0.1; }
     const p = this.spot(e), x = p.x - Math.cos(a) * e.r * 0.6, y = p.y - Math.sin(a) * e.r * 0.6;
     if (crit && performance.now() - (this.starAt || 0) > 70) { this.starAt = performance.now(); this.flip('hit', 4, this.gFx, x, y, 22); this.spray(x, y, a, 0.7, 5, 230, [0xf2d27a, 0xfff6d8]); }
@@ -533,7 +533,6 @@ Object.assign(Play.prototype, {
       this.flip('cut', 4, this.gFx, HC.x - Math.cos(a) * 6, HC.y - Math.sin(a) * 6, 22, share > 0.1 ? 3 : 2, { rot: a - Math.PI / 2 });
       this.spray(HC.x, HC.y, a, 0.8, share > 0.1 ? 9 : 3, 200, [0xd06c4a, 0xf4ecd4]);
     }
-    if (dmg) this.dmgNumber(this.heroNum || (this.heroNum = {}), HC.x, HC.y - HC.r - 8, dmg, share > 0.1, '#ff9a80', '-');
     if (share > CFG.feel.bigHit) { this.gasp = 0.7; this.buzz(35); }
   },
   fxDeath() { this.flip('dust', 5, this.gFx, HC.x, HC.y, 9, 5); this.spray(HC.x, HC.y, 0, Math.PI, 24, 300, [0x3d6aa8, 0xece2c4, 0xd06c4a], 6); this.gasp = 1.6; this.hurtGlow = 1; this.buzz([60, 40, 90]); },
@@ -565,23 +564,31 @@ Object.assign(Play.prototype, {
   },
   petals(n) { for (let i = 0; i < n; i++) this.bit(rnd(0, W), rnd(-60, 120), rnd(-30, 30), rnd(60, 150), rnd(1.2, 2.4), [0xac4430, 0xd06c4a, 0xece2c4, 0xf2d27a][i % 4], 4, 20); },
 
-  // Damage: small and white, crits gold with a !, huge hits (bosses, or half the target's health) the biggest.
-  // Quick hits on the same target add up in one rising number instead of stacking. color marks hits soaked up by a shield and hits on the hero.
-  dmgNumber(who, x, y, d, crit, color, pre = '') {
+  // Damage numbers. "few" (the default): only the blow that kills a giant, a hydra head or a boss, and what a boss loses, added up once a second.
+  // "all": every hit, small and white, crits gold with a !, huge hits the biggest. Quick hits on the same target add up in one rising number. color marks hits soaked up by a shield.
+  dmgNumber(who, x, y, d, crit, color) {
     const q = this.men.get(who); if (q) { x += q.px; y += q.py; }
-    const show = this.S.opt.nums ?? 2, n = who.num;
-    if (!show || (show === 1 && (!crit || pre))) return;
-    const big = !pre && (who.boss || d >= who.maxHp / 2) ? 2 : crit ? 1 : 0, bang = crit && !pre;
+    const show = this.S.opt.hits, n = who.num, dead = who.hp <= 0;
+    if (!show) return;
+    if (show === 1) {
+      if (who.boss) {
+        who.sum = (who.sum || 0) + d; who.sumAt ??= this.S.t;
+        if (!dead && this.S.t - who.sumAt < 1) return;
+        d = who.sum; who.sum = 0; who.sumAt = this.S.t;
+      } else if (!dead || (who.type !== 'brute' && who.type !== 'head')) return;
+      return void this.number(x, y, fmt(Math.ceil(d)), dead && who.boss ? 2 : 1, GOLD);
+    }
+    const big = who.boss || d >= who.maxHp / 2 ? 2 : crit ? 1 : 0;
     if (big) color = GOLD;
-    if (!n || n.t.used !== n.used || n.t.age > 0.9) { const t = this.number(x, y, pre + fmt(Math.ceil(d)) + (bang ? '!' : ''), big, color); who.num = { t, used: t.used, sum: d, big, bang }; return; }
-    n.sum += d; n.bang = n.bang || bang;
-    n.t.setText(pre + fmt(Math.ceil(n.sum)) + (n.bang ? '!' : ''));
+    if (!n || n.t.used !== n.used || n.t.age > 0.9) { const t = this.number(x, y, fmt(Math.ceil(d)) + (crit ? '!' : ''), big, color); who.num = { t, used: t.used, sum: d, big, bang: crit }; return; }
+    n.sum += d; n.bang = n.bang || crit;
+    n.t.setText(fmt(Math.ceil(n.sum)) + (n.bang ? '!' : ''));
     n.t.life = Math.max(n.t.life, Math.min(1.3, n.t.age + 0.4));
     if (big > n.big) { n.big = big; this.numLook(n.t, big, color); }
     if (crit) n.t.pop = 0;
   },
   numLook(t, big, color) { t.face(['hit', 'crit', 'huge'][big]).setColor(color || (big ? GOLD : '#ffffff')); },
-  // words use this too; they always show. At most 25 at once: the oldest fades out early
+  // at most 25 at once: the oldest fades out early
   number(x, y, s, big, color) {
     const live = this.nums.filter((q) => q.visible && q.age < q.life - 0.12).sort((p, q) => q.age - p.age);
     if (live.length >= 25) live[0].life = live[0].age + 0.12;
@@ -810,13 +817,13 @@ Object.assign(Play.prototype, {
     if (this.paused) return;
     const S = this.S, O = S.opt, m = this.modal(480, 758, 'MENU');
     m.button(W / 2, 68, 420, 62, 'gold', 'Back to the game', () => { m.close(); this.saveGame(); });
-    const names = { music: () => 'Music: ' + (O.music ? 'on' : 'off'), shake: () => 'Shake: ' + (O.shake > 0.9 ? 'full' : O.shake ? 'low' : 'off'), flash: () => 'Flashes: ' + (O.flash ? 'full' : 'soft'), buzz: () => 'Vibration: ' + (O.buzz ? 'on' : 'off'), nums: () => 'Damage numbers: ' + ['off', 'crits only', 'all'][O.nums ?? 2] };
+    const names = { music: () => 'Music: ' + (O.music ? 'on' : 'off'), shake: () => 'Shake: ' + (O.shake > 0.9 ? 'full' : O.shake ? 'low' : 'off'), flash: () => 'Flashes: ' + (O.flash ? 'full' : 'soft'), buzz: () => 'Vibration: ' + (O.buzz ? 'on' : 'off'), hits: () => 'Damage numbers: ' + ['off', 'few', 'all'][O.hits] };
     const opt = (k, x, y, w, next) => { const b = m.button(x, y, w, 56, 'brown', names[k](), () => { O[k] = next(); b.set('brown', names[k]()); if (k === 'shake') this.shake(0.7); if (k === 'buzz') this.buzz(40); if (k === 'music') this.playMusic(); }); };
     opt('music', W / 2, 146, 420, () => (O.music ? 0 : 1));
     opt('shake', 162, 210, 204, () => (O.shake > 0.9 ? 0.4 : O.shake ? 0 : 1)); opt('flash', 378, 210, 204, () => (O.flash ? 0 : 1));
     if (navigator.vibrate) opt('buzz', 162, 274, 204, () => (O.buzz ? 0 : 1));
     if (document.documentElement.requestFullscreen) m.button(378, 274, 204, 56, 'brown', 'Full screen', () => { m.close(); if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); });
-    opt('nums', W / 2, 338, 420, () => ((O.nums ?? 2) + 2) % 3);
+    opt('hits', W / 2, 338, 420, () => (O.hits + 2) % 3);
     m.text(W / 2, 424, 'Testing', 'small', '#c9a88c');
     const stats = () => 'Stats: ' + (S.stats ? 'on' : 'off'), speed = () => 'Speed x' + SPEED;
     const a = m.button(162, 446, 204, 56, 'brown', stats(), () => { S.stats = !S.stats; a.set('brown', stats()); }), b = m.button(378, 446, 204, 56, 'brown', speed(), () => { SPEED = SPEED < 3 ? 3 : SPEED < 10 ? 10 : 1; this.tweens.timeScale = SPEED; b.set('brown', speed()); });

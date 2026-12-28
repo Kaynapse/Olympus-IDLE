@@ -233,12 +233,14 @@ class Play extends Phaser.Scene {
       enemies: [], boss: null, bossT: 0, spawnT: 1,
       cd: 0,
       hype: 0, tier: 0, roar: 0, hypeIdle: 0, critT: 0, streak: 0, streakT: 0, trial: null, main: null, done: {}, tried: {}, team: { net: 0, shield: 0, wolf: 0 }, tips: {}, stats: false, hearts: 0, safeT: 0, wait: null, sent: 0, paid: 0, run: 0, owed: 0, autoT: 0, auto: {}, hypePulse: 0, tab: 'hero',
-      trauma: 0, shakeT: 0, stopUntil: 0, stopAt: 0, opt: { shake: 1, flash: 1, buzz: 1, nums: 2, music: 1 },
+      trauma: 0, shakeT: 0, stopUntil: 0, stopAt: 0, opt: { shake: 1, flash: 1, buzz: 1, hits: 1, music: 1 },
       dpsAcc: 0, dps: 0, dpsT: 0, uiT: 0,
     };
     const s = JUMP || loadSave(), S = this.S;
     for (const k of ['gold', 'stage', 'kills', 'best', 'deaths', 'glory', 't', 'roars', 'trial', 'main', 'done', 'tried', 'tips', 'stats', 'owed', 'paid']) if (s[k] !== undefined) S[k] = s[k];
     for (const k of ['lv', 'res', 'b', 'team', 'auto', 'opt']) Object.assign(S[k], s[k]);
+    if (S.opt.nums === 0) S.opt.hits = 0;   // older saves: numbers that were off stay off, everyone else gets the new default
+    delete S.opt.nums;
     for (const [k, t] of Object.entries(CFG.trials.t)) if (S.done[k] === false) { S.done[k] = true; for (const u of t.auto || []) S.auto[u] = 'OFF'; }   // older saves kept the switch here
     if (SWARM) { S.trial = null; S.kills = 0; if (this.isBossStage()) S.stage++; for (const k in S.team) S.team[k] = Math.max(1, S.team[k]); }
     this.lastSeen = FAKE_AWAY ? Date.now() - FAKE_AWAY * 60e3 : s.last;
