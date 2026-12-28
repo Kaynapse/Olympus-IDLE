@@ -571,9 +571,9 @@ Object.assign(Play.prototype, {
     if (!show || (show === 1 && (!crit || pre))) return;
     const big = !pre && (who.boss || d >= who.maxHp / 2) ? 2 : crit ? 1 : 0, bang = crit && !pre;
     if (big) color = GOLD;
-    if (!n || n.t.used !== n.used || n.t.age > 0.9) { const t = this.number(x, y, pre + fmt(d) + (bang ? '!' : ''), big, color); who.num = { t, used: t.used, sum: d, big, bang }; return; }
+    if (!n || n.t.used !== n.used || n.t.age > 0.9) { const t = this.number(x, y, pre + fmt(Math.ceil(d)) + (bang ? '!' : ''), big, color); who.num = { t, used: t.used, sum: d, big, bang }; return; }
     n.sum += d; n.bang = n.bang || bang;
-    n.t.setText(pre + fmt(n.sum) + (n.bang ? '!' : ''));
+    n.t.setText(pre + fmt(Math.ceil(n.sum)) + (n.bang ? '!' : ''));
     n.t.life = Math.max(n.t.life, Math.min(1.3, n.t.age + 0.4));
     if (big > n.big) { n.big = big; this.numLook(n.t, big, color); }
     if (crit) n.t.pop = 0;
@@ -675,7 +675,7 @@ Object.assign(Play.prototype, {
     this.killTxt.setText(boss ? '' : S.kills + '/' + this.killsNeeded());
     this.prog.show(!boss); this.bossBar.show(boss); this.bossTxt.setVisible(boss);
     this.trialTxt.setText(S.trial ? nice(m.name) + '\nbeat stage ' + m.goal + (m.hearts ? ', three hearts' : ', one life') : '');
-    this.goldTxt.setText(fmt(S.gold));
+    this.goldTxt.setText(fmt(Math.floor(S.gold)));
     this.gloryTxt.setText('GLORY ' + fmt(Math.floor(S.glory)));
     this.gloryPic.x = LIST_X + LIST_W - 2 - this.gloryTxt.width - 18;
     if (auto.length) this.tip('autoA', 'A buys for you. Gold is on, tap it to switch it off.');
@@ -724,7 +724,7 @@ Object.assign(Play.prototype, {
       this.fit(r.val, maxed ? u.show(cur) : u.show(cur) + ' > ' + u.show(next), (a ? r.auto.x : BUY_X) - 74);
       if (this.banned(r.k)) r.btn.set('grey', this.shopClosed() ? 'CLOSED' : 'SEALED', '#ffd0b0');
       else r.btn.set(ok ? 'gold' : 'grey', maxed ? 'MAX' : '', ok ? INK : '#e4d6b4');
-      this.price(r, maxed || this.banned(r.k) ? [] : [['coin', fmt(this.cost(r.k)), ok ? INK : '#e4d6b4']]);
+      this.price(r, maxed || this.banned(r.k) ? [] : [['coin', fmt(this.cost(r.k), true), ok ? INK : '#e4d6b4']]);
       r.auto.show(a);
       if (a) { const on = this.autoOn(r.k); r.auto.set(on ? 'gold' : 'grey', 'A', on ? INK : '#c4b08c'); }
     }
@@ -732,8 +732,8 @@ Object.assign(Play.prototype, {
   // what a building does now and after the next level
   effect(k) {
     const b = R.b[k], l = this.S.b[k], two = (pre, f, post = '') => pre + (l ? f(l) + ' > ' : '') + f(l + 1) + post;
-    if (b.prod) return two('', (n) => fmt(+this.made(k, n).toFixed(2)), ' ' + RES[b.res].name.toLowerCase() + '/s') + (l && R.doubleAt.includes(l + 1) ? ' DOUBLE!' : '');
-    const pct = (per) => (n) => '+' + Math.round(per * n * 100) + '%', mul = (m, from = 1) => (n) => 'x' + (from * m ** n).toFixed(2);
+    if (b.prod) return two('', (n) => fmt(this.made(k, n)), ' ' + RES[b.res].name.toLowerCase() + '/s') + (l && R.doubleAt.includes(l + 1) ? ' DOUBLE!' : '');
+    const pct = (per) => (n) => '+' + fmt(Math.round(per * n * 100)) + '%', mul = (m, from = 1) => (n) => 'x' + fmt(from * m ** n);
     if (b.gold) return two('Gold ', pct(b.gold));
     if (b.hp) return two('Max HP ', pct(b.hp));
     if (b.spd) return two('Speed ', pct(b.spd));
@@ -743,7 +743,7 @@ Object.assign(Play.prototype, {
   },
   drawRomeList() {
     const S = this.S, rate = this.rates();
-    for (const t of this.resTxt) { const n = Math.max(0, S.res[t.k] - this.flying[t.k]); t.t.setText(n < 1000 ? String(Math.floor(n)) : fmt(n)); t.rate.setText('+' + fmt(+rate[t.k].toFixed(1)) + '/s').x = t.x + 24 + t.t.width; }
+    for (const t of this.resTxt) { const n = Math.max(0, S.res[t.k] - this.flying[t.k]); t.t.setText(fmt(Math.floor(n))); t.rate.setText('+' + fmt(+rate[t.k].toFixed(1)) + '/s').x = t.x + 24 + t.t.width; }
     for (const r of this.lists.rome.rows) {
       const k = r.k, l = S.b[k], need = this.gloryNeed(k), locked = S.glory < need, can = this.canBuild(k), costs = this.bCost(k);
       this.afford(r, can);
@@ -751,7 +751,7 @@ Object.assign(Play.prototype, {
       r.lv.setText(l ? 'Lv ' + l : 'NEW');
       this.fit(r.val, this.effect(k), r.btn.x - 78);
       r.btn.set(can ? 'gold' : 'grey', '');
-      this.price(r, locked ? [['laurel', fmt(need), '#ffc8b0']] : costs.map(([q, n]) => [q, fmt(n), can ? INK : S.res[q] >= n ? '#f4ecd4' : '#ffb8a0']));
+      this.price(r, locked ? [['laurel', fmt(need, true), '#ffc8b0']] : costs.map(([q, n]) => [q, fmt(n, true), can ? INK : S.res[q] >= n ? '#f4ecd4' : '#ffb8a0']));
     }
   },
   drawTrialList() {
@@ -1051,7 +1051,7 @@ Object.assign(Play.prototype, {
     this.tierWas = S.tier; this.tierFlash = Math.max(0, this.tierFlash - rdt * 2.5);
     this.crowdGlow.setAlpha(Math.max(this.tierFlash * (S.opt.flash ? 0.8 : 0.3), S.hypePulse * 0.3)).setScale(Math.max(2, (W - 12) * (this.tierFlash > 0 ? 1 : S.hype / 100)), CROWD_H - 4);
     this.marks.forEach((m, i) => { for (const q of m) q.setVisible(!roar && !losing); m[1].setTint(S.tier > i ? 0xfff0c0 : 0x8a6a44); });
-    this.bonusTxt.setText('x' + this.hypeMult(S.tier).toFixed(1)).hop = this.tierFlash;
+    this.bonusTxt.setText('x' + fmt(this.hypeMult(S.tier))).hop = this.tierFlash;
     this.bonusPic.x = W - 36 - Math.ceil(this.bonusTxt.width / 2) * 2;
     const streak = S.streak >= H.streakMin && !roar && !losing;
     for (const q of this.badge) q.setVisible(streak);

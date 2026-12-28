@@ -28,7 +28,7 @@ Game development should always check if using game-dev skills would help the com
 - No text textures made while the game runs: letters come from one atlas, made at start and when the screen size changes. Frame time under about 16 ms at `?jump=120&swarm=14`.
 - One type scale in one place, `TYPE` in `view.js`; no ad-hoc sizes. Currency is largest, then header, then row title and body, close in size: the title differs by font, not by being much bigger. Levels and stat lines are small and muted.
 - Calm: no heavy outlines on panel text. A thin outline only on labels on moving bars and on text over the arena.
-- One number formatter for the whole game, `fmt`: 1,234 > 12.3K > 1.23M > B > T > aa, ab, ac. Three significant digits, uppercase K M B T, the same in HUD, rows, buttons, bars and popups.
+- One number formatter for the whole game, `fmt`: 1,234 > 12.3K > 1.23M > B > T > 1.23e15 (scientific from there on). Three significant digits, uppercase K M B T. What you have rounds down, prices round up; the same in HUD, rows, buttons, bars and popups.
 - The boss bar is quieter than STAGE.
 
 ### Bottom panel

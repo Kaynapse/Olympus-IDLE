@@ -185,22 +185,24 @@ let SPEED = +QS.get('speed') || 1;
 const FAKE_AWAY = +QS.get('away') || 0;   // ?away=120 pretends you left 120 minutes ago
 const rnd = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const fmt = (n) => {
-  if (n < 1000) return (n < 100 && n % 1) ? n.toFixed(1) : String(Math.round(n));
-  const u = ['k', 'M', 'B', 'T'];
-  let i = -1;
-  while (n >= 1000 && i < u.length - 1) { n /= 1000; i++; }
-  return n.toFixed(n < 10 ? 2 : n < 100 ? 1 : 0) + u[i];
+// Every number in the game: 9.11, 145, 1,234, 12.3K, 1.23M, B, T, then 1.23e15. It rounds down, so you never see gold you don't have.
+// Prices round up (up = true), so a price you can't pay never looks payable.
+const fmt = (n, up) => {
+  const cut = (v, digits) => { const p = 10 ** digits, q = v * p; return (up ? Math.ceil(q - q * 1e-12) : Math.floor(q + q * 1e-12)) / p; };   // the tiny part hides float dust: 1.15 is stored as 1.1499999
+  if (n < 1e4) { const v = cut(n, n < 100 ? 2 : 0); return v < 1000 ? String(v) : Math.floor(v / 1000) + ',' + String(v % 1000).padStart(3, '0'); }
+  let e = +n.toExponential().split('e')[1], v = cut(n / 10 ** e, 2);
+  if (v >= 10) { v /= 10; e++; }
+  return e >= 15 ? v.toFixed(2) + 'e' + e : (v * 10 ** (e % 3)).toFixed(2 - e % 3) + 'KMBT'[Math.floor(e / 3) - 1];
 };
 
 const U = CFG.up;
 const UP = [
   { k: 'dmg',   name: 'DAMAGE',       val: (l) => U.dmg.base * U.dmg.mult ** l,                        show: fmt },
-  { k: 'spd',   name: 'ATTACK SPEED', val: (l) => 1 + U.spd.per * l,                                   show: (v) => 'x' + v.toFixed(2) },
+  { k: 'spd',   name: 'ATTACK SPEED', val: (l) => 1 + U.spd.per * l,                                   show: (v) => 'x' + fmt(v) },
   { k: 'critC', name: 'CRIT CHANCE',  val: (l) => Math.min(U.critC.cap, U.critC.base + U.critC.per * l), show: (v) => Math.round(v * 100) + '%' },
-  { k: 'critD', name: 'CRIT DAMAGE',  val: (l) => U.critD.base + U.critD.per * l,                      show: (v) => 'x' + v.toFixed(2) },
+  { k: 'critD', name: 'CRIT DAMAGE',  val: (l) => U.critD.base + U.critD.per * l,                      show: (v) => 'x' + fmt(v) },
   { k: 'hp',    name: 'MAX HP', val: (l) => U.hp.base * U.hp.mult ** l,                        show: fmt },
-  { k: 'regen', name: 'REGEN',        val: (l) => U.regen.base + U.regen.per * l,                      show: (v) => (v * 100).toFixed(1) + '%/s' },
+  { k: 'regen', name: 'REGEN',        val: (l) => U.regen.base + U.regen.per * l,                      show: (v) => fmt(v * 100) + '%/s' },
 ];
 const UP_BY = Object.fromEntries(UP.map((u) => [u.k, u]));
 
@@ -653,7 +655,7 @@ class Play extends Phaser.Scene {
       this.shake(0.8);
       this.cheer('roar', 'THE CROWD ROARS!', CFG.W / 2, 200, 'shout', '#f2d27a', 1300);
     } else if (up) {
-      this.cheer('tier', 'CROWD ' + H.tiers[tier - 1] + '!  GOLD x' + this.hypeMult(tier).toFixed(1), CFG.W / 2, 116, 'word', '#f2d27a', 800);
+      this.cheer('tier', 'CROWD ' + H.tiers[tier - 1] + '!  GOLD x' + fmt(this.hypeMult(tier)), CFG.W / 2, 116, 'word', '#f2d27a', 800);
     }
   }
 

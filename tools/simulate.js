@@ -3,7 +3,7 @@
 //   node tools/simulate.js pace --no-trials        the same without trials
 //   node tools/simulate.js trials [name,name]      win rate per trial, by Rome strength and spending habit
 //   node tools/simulate.js jumps                   remakes jumps.js, the test saves behind the menu's "Jump to a stage"
-//   node tools/simulate.js check                   quick tests of the trial rules
+//   node tools/simulate.js check                   quick tests of the trial rules and the number format
 // Try a change without editing the game:  --set "C.stage.hpGrowth = 1.14"   (C is CFG)
 const fs = require('fs'), path = require('path');
 const args = process.argv.slice(2), mode = args[0];
@@ -18,7 +18,7 @@ global.Phaser = { Scene: class {}, Game: class {}, Scale: {} };
 global.location = { search: '' };
 global.localStorage = { getItem: () => null, setItem() {} };
 const JUMP_FILE = path.join(__dirname, '..', 'jumps.js');
-(0, eval)('var JUMPS = {};' + fs.readFileSync(path.join(__dirname, '..', 'game.js'), 'utf8') + ';Object.assign(globalThis, { Play, CFG, BK, UP_BY, NO_DRAW });');
+(0, eval)('var JUMPS = {};' + fs.readFileSync(path.join(__dirname, '..', 'game.js'), 'utf8') + ';Object.assign(globalThis, { Play, CFG, BK, UP_BY, NO_DRAW, fmt });');
 if (opt('--set')) new Function('C', opt('--set'))(CFG);
 
 Object.assign(Play.prototype, NO_DRAW);
@@ -165,6 +165,10 @@ function check() {
   const put = (p, type, x, y, front) => Object.assign(p.spawnEnemy(type, front), { x, y, hp: 1e9, maxHp: 1e9 });
   const random = Math.random, rolls = (v, f) => { Math.random = () => v; try { f(); } finally { Math.random = random; } };
   const tests = {
+    'numbers read the same everywhere'() {
+      for (const [n, down, up = down] of [[0, '0'], [1.15, '1.15'], [9.999, '9.99', '10'], [14.55, '14.55'], [99.96, '99.96'], [999.6, '999', '1,000'], [1005, '1,005'], [9999, '9,999'], [9999.5, '9,999', '10,000'], [12345, '12.3K', '12.4K'], [123456, '123K', '124K'],
+        [999999, '999K', '1.00M'], [1234567, '1.23M', '1.24M'], [5e9, '5.00B'], [999.6e12, '999T', '1.00e15'], [1e15, '1.00e15'], [3.456e21, '3.45e21', '3.46e21'], [1e100, '1.00e100']]) { assert.strictEqual(fmt(n), down); assert.strictEqual(fmt(n, true), up); }
+    },
     'crits pierce the line, normal hits do not'() {
       const p = start('string'), a = put(p, 'walker', 270, 300), b = put(p, 'walker', 272, 200), side = put(p, 'walker', 400, 200);
       rolls(0.99, () => p.hit(a, 10, 0)); assert(a.hp < 1e9 && b.hp === 1e9);
