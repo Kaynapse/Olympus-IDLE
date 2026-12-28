@@ -160,7 +160,7 @@ for (const [k, draw] of Object.entries(HOUSE)) for (let t = 0; t < 5; t++) { con
 
 // ---------- menu pieces ----------
 // plates are stretched from their middle: 3 px borders, the bottom 5 px hold the lower edge and the shadow
-const PLATE = { cream: ['#e6d6ac', '#f6ecce', '#c4b080'], tan: ['#b8a37c', '#ccb890', '#9a8662'], gold: ['#d9a63e', '#f2d27a', '#a06e22'], grey: ['#8a765a', '#a08c6c', '#6e5c46'], brown: ['#8a6a48', '#a88660', '#6a4c36'], blue: ['#3d6aa8', '#6c9ccc', '#2a4a80'], red: ['#ac4430', '#d06c4a', '#852d24'], green: ['#66783a', '#94a45a', '#46582a'], dark: ['#3a261c', '#4c3226', '#2f1f17'], flash: ['#fff6d8', '#ffffff', '#f2d27a'] };
+const PLATE = { cream: ['#e6d6ac', '#f6ecce', '#c4b080'], tan: ['#b8a37c', '#ccb890', '#9a8662'], gold: ['#d9a63e', '#f2d27a', '#a06e22'], dim: ['#6e5028', '#8a6836', '#523a1c'], grey: ['#6e5c46', '#86725a', '#564634'], brown: ['#8a6a48', '#a88660', '#6a4c36'], red: ['#ac4430', '#d06c4a', '#852d24'], green: ['#66783a', '#94a45a', '#46582a'], dark: ['#3a261c', '#4c3226', '#2f1f17'], flash: ['#fff6d8', '#ffffff', '#f2d27a'] };
 for (const [k, [c, hi, lo]] of Object.entries(PLATE)) for (const down of [0, 1]) {
   const p = new Px(12, 14), y = down * 2; if (!down) p.rect(1, 12, 10, 2, '#2f1f17');
   p.rect(0, y + 1, 12, 10, OUT); p.rect(1, y, 10, 12, OUT); p.rect(1, y + 1, 10, 10, down ? lo : c); p.rect(1, y + 1, 10, 1, down ? c : hi); p.rect(1, y + 9, 10, 2, lo);

@@ -194,13 +194,14 @@ const fmt = (n, up) => {
   if (v >= 10) { v /= 10; e++; }
   return e >= 15 ? v.toFixed(2) + 'e' + e : (v * 10 ** (e % 3)).toFixed(2 - e % 3) + 'KMBT'[Math.floor(e / 3) - 1];
 };
+const times = (v) => 'x' + (v < 100 ? (Math.floor(v * 100 + 1e-6) / 100).toFixed(2) : fmt(v));   // always two decimals, so x9.10 > x9.19 is easy to compare
 
 const U = CFG.up;
 const UP = [
   { k: 'dmg',   name: 'DAMAGE',       val: (l) => U.dmg.base * U.dmg.mult ** l,                        show: fmt },
-  { k: 'spd',   name: 'ATTACK SPEED', val: (l) => 1 + U.spd.per * l,                                   show: (v) => 'x' + fmt(v) },
+  { k: 'spd',   name: 'ATTACK SPEED', val: (l) => 1 + U.spd.per * l,                                   show: times },
   { k: 'critC', name: 'CRIT CHANCE',  val: (l) => Math.min(U.critC.cap, U.critC.base + U.critC.per * l), show: (v) => Math.round(v * 100) + '%' },
-  { k: 'critD', name: 'CRIT DAMAGE',  val: (l) => U.critD.base + U.critD.per * l,                      show: (v) => 'x' + fmt(v) },
+  { k: 'critD', name: 'CRIT DAMAGE',  val: (l) => U.critD.base + U.critD.per * l,                      show: times },
   { k: 'hp',    name: 'MAX HP', val: (l) => U.hp.base * U.hp.mult ** l,                        show: fmt },
   { k: 'regen', name: 'REGEN',        val: (l) => U.regen.base + U.regen.per * l,                      show: (v) => fmt(v * 100) + '%/s' },
 ];
@@ -655,7 +656,7 @@ class Play extends Phaser.Scene {
       this.shake(0.8);
       this.cheer('roar', 'THE CROWD ROARS!', CFG.W / 2, 200, 'shout', '#f2d27a', 1300);
     } else if (up) {
-      this.cheer('tier', 'CROWD ' + H.tiers[tier - 1] + '!  GOLD x' + fmt(this.hypeMult(tier)), CFG.W / 2, 116, 'word', '#f2d27a', 800);
+      this.cheer('tier', 'CROWD ' + H.tiers[tier - 1] + '!  GOLD ' + times(this.hypeMult(tier)), CFG.W / 2, 116, 'word', '#f2d27a', 800);
     }
   }
 
@@ -717,7 +718,7 @@ class Play extends Phaser.Scene {
     this.tip('glory', 'New stages and crowd roars earn GLORY.\nIt unlocks buildings in Rome.');
     this.fxGlory(n);
     const now = BK.find((k) => S.glory >= this.gloryNeed(k) && !was.includes(k));
-    if (now && this.romeOpen()) this.cheer('unlock', R.b[now].name + (S.b[now] ? ': NEW TIER' : ' UNLOCKED'), CFG.W / 2, 290, 'word', '#e89070', 1400);
+    if (now && this.romeOpen()) this.cheer('unlock', R.b[now].name + (S.b[now] ? ': NEW TIER' : ' UNLOCKED'), CFG.W / 2, 290, 'word', '#e0b872', 1400);
   }
 
   away(s) {

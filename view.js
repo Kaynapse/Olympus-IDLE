@@ -1,8 +1,8 @@
 // THE PICTURE. Draws what the rules in game.js do, and turns taps into purchases. Art comes from art.js (made by tools/bake-art.js).
 // One art pixel is two game px. The arena is drawn in arena px, the same the rules use; AY is where it starts on the screen.
 const W = CFG.W, HC = CFG.hero, AH = CFG.arena.h, AY = 78;
-const HP_Y = AY + AH, INFO_Y = HP_Y + 32, TAB_Y = INFO_Y + 38, LIST_Y = TAB_Y + 48, LIST_X = 26, LIST_W = 488, PITCH = 64, NAME_Y = 15, VAL_Y = 38, BOSS_H = 6, CROWD_Y = 36, CROWD_H = 40, BUY_W = 170, BUY_H = 44, BUY_X = LIST_W - BUY_W - 6;   // every buy button has the same size
-const INK = '#2b1d1a', CREAM = '#f4ecd4', GOLD = '#f2d27a', DIM = '#4e3426', MUTED = '#6a5442', LIME = '#c8e08a', ROSE = '#ffb09a';
+const HP_Y = AY + AH, INFO_Y = HP_Y + 32, TAB_Y = INFO_Y + 38, LIST_Y = TAB_Y + 48, LIST_X = 26, LIST_W = 488, PITCH = 64, NAME_Y = 15, VAL_Y = 38, BOSS_H = 6, CROWD_Y = 36, CROWD_H = 40, CROWD_W = W - 122, BUY_W = 170, BUY_H = 44, BUY_X = LIST_W - BUY_W - 6;   // every buy button has the same size
+const INK = '#2b1d1a', CREAM = '#f4ecd4', GOLD = '#f2d27a', DIM = '#4e3426', MUTED = '#6a5442', LIME = '#c8e08a', GLORY = '#cfa35c';
 // K = screen pixels per game px. The canvas has the screen's real resolution and the camera zooms by K, so everything else still counts in game px
 let K = 1;
 // THE TYPE SCALE. Every text in the game uses one of these: [font, size in game px, outline in game px (only drawn where asked for)]
@@ -12,6 +12,7 @@ const TYPE = {
   title:    ['title', 21],    // row titles, tabs
   body:     ['semi', 19],     // buttons, prices, sentences
   small:    ['medium', 17],   // levels, stat lines
+  bonus:    ['bold', 26],     // the crowd's gold multiplier
   bar:      ['semi', 17, 1.5],   // labels on moving bars
   // over the arena: damage numbers, then words
   hit: ['bold', 20, 2], crit: ['bold', 27, 2], huge: ['bold', 34, 2.5],
@@ -135,7 +136,7 @@ Object.assign(Play.prototype, {
   button(parent, x, y, w, h, color, label, size, cb, o = {}) {
     const b = { parent, x, y, w, h, color, cb, on: () => true, size, ...o, img: this.plate(parent, x, y, w, h, color) };
     b.t = this.txt(parent, x + w / 2, y + h / 2 - 4, label, size, INK, 0.5);
-    b.set = (color, label, ink = color === 'gold' || color === 'cream' || color === 'tan' ? INK : CREAM) => { b.color = color; b.t.setText(label).setColor(ink); b.draw(); return b; };
+    b.set = (color, label, ink = color === 'gold' || color === 'cream' ? INK : CREAM) => { b.color = color; b.t.setText(label).setColor(ink); b.draw(); return b; };
     b.draw = () => { b.img.wear('b_' + b.color + (b.down ? '_d' : '')); b.t.y = b.y + b.h / 2 - 4 + (b.down ? 4 : 0); if (b.extra) for (const q of b.extra) q.y = q.y0 + (b.down ? 4 : 0); };
     b.press = (d) => { if (b.down !== d) { b.down = d; b.draw(); } };
     b.show = (v) => { b.hidden = !v; b.img.setVisible(v); b.t.setVisible(v); if (b.extra) for (const q of b.extra) q.setVisible(v); };
@@ -261,7 +262,7 @@ Object.assign(Play.prototype, {
     this.heartPics = [0, 1, 2].map((i) => this.pic(g, W / 2 + (i - 1) * 34, HP_Y + 15, 's_heart').setVisible(false));
     this.coinPic = this.pic(g, LIST_X + 14, INFO_Y + 17, 's_coin');
     this.goldTxt = this.txt(g, LIST_X + 36, INFO_Y + 17, '', 'currency', GOLD);
-    this.gloryTxt = this.txt(g, LIST_X + LIST_W - 2, INFO_Y + 17, '', 'currency', '#f0a080', 1);
+    this.gloryTxt = this.txt(g, LIST_X + LIST_W - 2, INFO_Y + 17, '', 'currency', GLORY, 1);
     this.gloryPic = this.pic(g, 0, INFO_Y + 17, 's_laurel');
     this.tabs = ['hero', 'rome', 'trials'].map((k, i) => {
       const b = this.button(g, LIST_X + i * 146, TAB_Y, 140, 44, 'brown', '', 'title', () => this.openTab(k));
@@ -286,16 +287,17 @@ Object.assign(Play.prototype, {
     this.bossBar = this.bar(g, 4, 24, W - 8, 16, 'boss');   // on boss stages: his health instead of the kill line
     this.bossTxt = this.txt(g, W / 2, 32, '', 'bar', '#ffffff', 0.5, 0.5, true);
     g.add(c);
-    // the crowd bar: a marker per tier, the gold bonus at its end, a streak badge that only shows when it pays
-    const b = this.crowdBar = this.bar(c, 4, CROWD_Y, W - 8, CROWD_H, 'bronze'), y = CROWD_Y + 2, h = CROWD_H - 4, mid = CROWD_Y + CROWD_H / 2; b.ghost.setAlpha(0);
-    c.addAt(this.px(null, 6, y, W - 12, h, 0x3c281c), c.getIndex(b.back) + 1);
+    // the crowd bar: a tick per tier, a streak badge that only shows when it pays, and the gold bonus in its own dark box, so it reads on any fill
+    const b = this.crowdBar = this.bar(c, 4, CROWD_Y, CROWD_W, CROWD_H, 'bronze'), y = CROWD_Y + 2, h = CROWD_H - 4, mid = CROWD_Y + CROWD_H / 2; b.ghost.setAlpha(0);
+    c.addAt(this.px(null, 6, y, CROWD_W - 4, h, 0x5c4522), c.getIndex(b.back) + 1);
     this.shine = this.px(c, 6, y, 32, h, 0xfff6d8, 0.3).setVisible(false);
-    this.crowdGlow = this.px(c, 6, y, W - 12, h, 0xfff6d8, 0);
-    this.marks = CFG.hype.tiers.slice(0, -1).map((t) => { const x = 6 + Math.round((W - 12) * t / 200) * 2; return [this.px(c, x - 4, y, 8, h, 0x2b1d1a), this.px(c, x - 2, y, 4, h, 0xffffff)]; });
+    this.crowdGlow = this.px(c, 6, y, CROWD_W - 4, h, 0xfff6d8, 0);
+    this.marks = CFG.hype.tiers.slice(0, -1).map((t) => { return this.px(c, 6 + Math.round((CROWD_W - 4) * t / 200) * 2, y, 2, h, 0xffffff); });
     this.hypeTxt = this.txt(c, 20, mid, '', 'bar', CREAM, 0, 0.5, true);
-    this.bonusTxt = this.txt(c, W - 20, mid, '', 'bar', GOLD, 1, 0.5, true);
-    this.bonusPic = this.pic(c, 0, mid, 'coin_0');
-    this.badge = [this.plate(c, 288, mid - 13, 94, 28, 'red'), this.txt(c, 335, mid - 3, '', 'bar', CREAM, 0.5)];
+    const box = CROWD_W + 2; c.add(this.add.nineslice(box, CROWD_Y, 'art', 'bar', (W - 4 - box) / 2, CROWD_H / 2, 2, 2, 2, 2).setOrigin(0).setScale(2));
+    this.bonusTxt = this.txt(c, 0, mid, '', 'bonus', GOLD);
+    this.bonusPic = this.pic(c, 0, mid, 'coin_0'); this.bonusMid = (box + W - 4) / 2;
+    this.badge = [this.plate(c, 290, mid - 13, 94, 28, 'red'), this.txt(c, 337, mid - 3, '', 'bar', CREAM, 0.5)];
     this.tierWas = 0; this.tierFlash = 0;
   },
 
@@ -558,7 +560,7 @@ Object.assign(Play.prototype, {
     this.air++;
     const k = this.lastKill || HC, up = (this.gloryUp = ((this.gloryUp || 0) + 1) % 3) * 30, x = clamp(k.x, 130, W - 130), y = AY + clamp(k.y - 20, 160, AH - 60) - up;
     const c = this.add.container(x, y); this.gFly.add(c);
-    this.txt(c, 12, 0, '+' + fmt(+n.toFixed(1)), 'crit', '#f0a080', 0.5, 0.5, true); this.pic(c, -30, 0, 's_laurel');
+    this.txt(c, 12, 0, '+' + fmt(+n.toFixed(1)), 'crit', '#e0b872', 0.5, 0.5, true); this.pic(c, -30, 0, 's_laurel');
     this.tweens.chain({ targets: c, tweens: [{ y: y - 26, duration: 200, ease: 'Quad.easeOut' }, { x: this.gloryPic.x + 30, y: this.gloryPic.y, duration: 380, ease: 'Cubic.easeIn', onComplete: () => { c.destroy(); this.air--; pop(); } }] });
   },
   petals(n) { for (let i = 0; i < n; i++) this.bit(rnd(0, W), rnd(-60, 120), rnd(-30, 30), rnd(60, 150), rnd(1.2, 2.4), [0xac4430, 0xd06c4a, 0xece2c4, 0xf2d27a][i % 4], 4, 20); },
@@ -723,17 +725,17 @@ Object.assign(Play.prototype, {
       r.lv.setText('Lv ' + l);
       this.fit(r.val, maxed ? u.show(cur) : u.show(cur) + ' > ' + u.show(next), (a ? r.auto.x : BUY_X) - 74);
       if (this.banned(r.k)) r.btn.set('grey', this.shopClosed() ? 'CLOSED' : 'SEALED', '#ffd0b0');
-      else r.btn.set(ok ? 'gold' : 'grey', maxed ? 'MAX' : '', ok ? INK : '#e4d6b4');
-      this.price(r, maxed || this.banned(r.k) ? [] : [['coin', fmt(this.cost(r.k), true), ok ? INK : '#e4d6b4']]);
+      else r.btn.set(ok ? 'gold' : maxed ? 'grey' : 'dim', maxed ? 'MAX' : '', ok ? INK : CREAM);
+      this.price(r, maxed || this.banned(r.k) ? [] : [['coin', fmt(this.cost(r.k), true), ok ? INK : CREAM]]);
       r.auto.show(a);
-      if (a) { const on = this.autoOn(r.k); r.auto.set(on ? 'gold' : 'grey', 'A', on ? INK : '#c4b08c'); }
+      if (a) { const on = this.autoOn(r.k); r.auto.set(on ? 'gold' : 'grey', 'A', on ? INK : CREAM); }
     }
   },
   // what a building does now and after the next level
   effect(k) {
     const b = R.b[k], l = this.S.b[k], two = (pre, f, post = '') => pre + (l ? f(l) + ' > ' : '') + f(l + 1) + post;
     if (b.prod) return two('', (n) => fmt(this.made(k, n)), ' ' + RES[b.res].name.toLowerCase() + '/s') + (l && R.doubleAt.includes(l + 1) ? ' DOUBLE!' : '');
-    const pct = (per) => (n) => '+' + fmt(Math.round(per * n * 100)) + '%', mul = (m, from = 1) => (n) => 'x' + fmt(from * m ** n);
+    const pct = (per) => (n) => '+' + fmt(Math.round(per * n * 100)) + '%', mul = (m, from = 1) => (n) => times(from * m ** n);
     if (b.gold) return two('Gold ', pct(b.gold));
     if (b.hp) return two('Max HP ', pct(b.hp));
     if (b.spd) return two('Speed ', pct(b.spd));
@@ -750,8 +752,8 @@ Object.assign(Play.prototype, {
       r.icon.setFrame(`h_${k}_${this.houseLook(k)}`).setAlpha(l ? 1 : 0.45);
       r.lv.setText(l ? 'Lv ' + l : 'NEW');
       this.fit(r.val, this.effect(k), r.btn.x - 78);
-      r.btn.set(can ? 'gold' : 'grey', '');
-      this.price(r, locked ? [['laurel', fmt(need, true), '#ffc8b0']] : costs.map(([q, n]) => [q, fmt(n, true), can ? INK : S.res[q] >= n ? '#f4ecd4' : '#ffb8a0']));
+      r.btn.set(can ? 'gold' : 'dim', '');
+      this.price(r, locked ? [['laurel', fmt(need, true), '#ecc994']] : costs.map(([q, n]) => [q, fmt(n, true), can ? INK : S.res[q] >= n ? '#f4ecd4' : '#ffc8a0']));
     }
   },
   drawTrialList() {
@@ -809,11 +811,11 @@ Object.assign(Play.prototype, {
     const S = this.S, O = S.opt, m = this.modal(480, 758, 'MENU');
     m.button(W / 2, 68, 420, 62, 'gold', 'Back to the game', () => { m.close(); this.saveGame(); });
     const names = { music: () => 'Music: ' + (O.music ? 'on' : 'off'), shake: () => 'Shake: ' + (O.shake > 0.9 ? 'full' : O.shake ? 'low' : 'off'), flash: () => 'Flashes: ' + (O.flash ? 'full' : 'soft'), buzz: () => 'Vibration: ' + (O.buzz ? 'on' : 'off'), nums: () => 'Damage numbers: ' + ['off', 'crits only', 'all'][O.nums ?? 2] };
-    const opt = (k, x, y, w, next) => { const b = m.button(x, y, w, 56, 'blue', names[k](), () => { O[k] = next(); b.set('blue', names[k]()); if (k === 'shake') this.shake(0.7); if (k === 'buzz') this.buzz(40); if (k === 'music') this.playMusic(); }); };
+    const opt = (k, x, y, w, next) => { const b = m.button(x, y, w, 56, 'brown', names[k](), () => { O[k] = next(); b.set('brown', names[k]()); if (k === 'shake') this.shake(0.7); if (k === 'buzz') this.buzz(40); if (k === 'music') this.playMusic(); }); };
     opt('music', W / 2, 146, 420, () => (O.music ? 0 : 1));
     opt('shake', 162, 210, 204, () => (O.shake > 0.9 ? 0.4 : O.shake ? 0 : 1)); opt('flash', 378, 210, 204, () => (O.flash ? 0 : 1));
     if (navigator.vibrate) opt('buzz', 162, 274, 204, () => (O.buzz ? 0 : 1));
-    if (document.documentElement.requestFullscreen) m.button(378, 274, 204, 56, 'blue', 'Full screen', () => { m.close(); if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); });
+    if (document.documentElement.requestFullscreen) m.button(378, 274, 204, 56, 'brown', 'Full screen', () => { m.close(); if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); });
     opt('nums', W / 2, 338, 420, () => ((O.nums ?? 2) + 2) % 3);
     m.text(W / 2, 424, 'Testing', 'small', '#c9a88c');
     const stats = () => 'Stats: ' + (S.stats ? 'on' : 'off'), speed = () => 'Speed x' + SPEED;
@@ -833,8 +835,8 @@ Object.assign(Play.prototype, {
     const m = this.modal(500, 640, 'JUMP TO A STAGE'), go = (k) => () => { location.search = '?jump=' + k; };
     m.text(W / 2, 74, 'Your own save is kept', 'small', CREAM);
     Object.keys(JUMPS).filter((k) => +k).forEach((k, i) => m.button(96 + (i % 4) * 116, 98 + Math.floor(i / 4) * 60, 108, 52, 'brown', k, go(k)));
-    m.button(W / 2, 410, 456, 56, 'blue', 'All trials unlocked (stage ' + JUMPS.open.stage + ')', go('open'));
-    m.button(W / 2, 474, 456, 56, 'blue', 'All trials won (stage ' + JUMPS.won.stage + ')', go('won'));
+    m.button(W / 2, 410, 456, 56, 'brown', 'All trials unlocked (stage ' + JUMPS.open.stage + ')', go('open'));
+    m.button(W / 2, 474, 456, 56, 'brown', 'All trials won (stage ' + JUMPS.won.stage + ')', go('won'));
     m.button(W / 2, 562, 456, 56, 'gold', 'Close', () => m.close());
   },
   showAway(s, push, gain) {
@@ -972,7 +974,7 @@ Object.assign(Play.prototype, {
       const on = !S.trial && S.team[k] > 0; o.img.setVisible(on); o.lv.setVisible(on); o.shade.setVisible(on);
       if (k === 'wolf') { this.wolf.img.setVisible(on); this.wolf.shade.setVisible(on); }
       if (!on) continue;
-      if (o.lvWas !== S.team[k]) { o.lvWas = S.team[k]; o.lv.setText(roman(S.team[k])); }
+      if (o.lvWas !== S.team[k]) { o.lvWas = S.team[k]; o.lv.setText(S.team[k] > 1 ? roman(S.team[k]) : ''); }
       o.act -= rdt; o.ox *= Math.exp(-8 * rdt); o.oy *= Math.exp(-8 * rdt);
       const f = near ? facing(o.a.x, o.a.y, near.x, near.y) : 0; o.face = o.act > 0 ? o.face : f;
       o.img.setFrame(`${o.look}_${turn(o.look, o.face || 0)}_${o.act > 0 ? 1 : 0}`).setPosition(Math.round(o.a.x + o.ox), Math.round(o.a.y + o.oy)); o.shade.setPosition(o.img.x, o.img.y + SHADE[o.look]);
@@ -1045,14 +1047,14 @@ Object.assign(Play.prototype, {
     const S = this.S, H = CFG.hype, m = this.rule(), roar = S.roar > 0, losing = m.drain && S.hype < 30, maxHp = this.stat('hp');
     S.hypePulse = Math.max(0, S.hypePulse - rdt * 4);
     this.crowdBar.set(S.hype >= 1 ? Math.max(0.015, S.hype / 100) : 0, rdt); this.crowdBar.look(losing ? 'red' : 'gold');
-    this.shine.setVisible(roar).x = 6 + (this.clock * 260) % (W - 44);   // only a roar shimmers
+    this.shine.setVisible(roar).x = 6 + (this.clock * 260) % (CROWD_W - 36);   // only a roar shimmers
     this.hypeTxt.setText(losing ? 'LOSING THEM! ' + Math.ceil(S.hype) : roar ? 'ROAR!   SPEED x' + H.roarSpeed : 'CROWD ' + Math.floor(S.hype));
     if (S.tier > this.tierWas) this.tierFlash = 1;
     this.tierWas = S.tier; this.tierFlash = Math.max(0, this.tierFlash - rdt * 2.5);
-    this.crowdGlow.setAlpha(Math.max(this.tierFlash * (S.opt.flash ? 0.8 : 0.3), S.hypePulse * 0.3)).setScale(Math.max(2, (W - 12) * (this.tierFlash > 0 ? 1 : S.hype / 100)), CROWD_H - 4);
-    this.marks.forEach((m, i) => { for (const q of m) q.setVisible(!roar && !losing); m[1].setTint(S.tier > i ? 0xfff0c0 : 0x8a6a44); });
-    this.bonusTxt.setText('x' + fmt(this.hypeMult(S.tier))).hop = this.tierFlash;
-    this.bonusPic.x = W - 36 - Math.ceil(this.bonusTxt.width / 2) * 2;
+    this.crowdGlow.setAlpha(Math.max(this.tierFlash * (S.opt.flash ? 0.8 : 0.3), S.hypePulse * 0.3)).setScale(Math.max(2, (CROWD_W - 4) * (this.tierFlash > 0 ? 1 : S.hype / 100)), CROWD_H - 4);
+    this.marks.forEach((q, i) => q.setVisible(!roar && !losing).setTint(S.tier > i ? 0xfff0c0 : 0xb08a48));
+    this.bonusTxt.setText(times(this.hypeMult(S.tier))).hop = this.tierFlash;
+    this.bonusPic.x = this.bonusMid - Math.round(this.bonusTxt.width / 2) - 4; this.bonusTxt.x = this.bonusPic.x + 14;
     const streak = S.streak >= H.streakMin && !roar && !losing;
     for (const q of this.badge) q.setVisible(streak);
     if (streak) this.badge[1].setText('Streak ' + S.streak);
