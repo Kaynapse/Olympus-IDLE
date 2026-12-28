@@ -1,73 +1,112 @@
 // THE PICTURE. Draws what the rules in game.js do, and turns taps into purchases. Art comes from art.js (made by tools/bake-art.js).
 // One art pixel is two game px. The arena is drawn in arena px, the same the rules use; AY is where it starts on the screen.
 const W = CFG.W, HC = CFG.hero, AH = CFG.arena.h, AY = 78;
-const HP_Y = AY + AH, INFO_Y = HP_Y + 32, TAB_Y = INFO_Y + 38, LIST_Y = TAB_Y + 48, LIST_X = 26, LIST_W = 488, PITCH = 64, NAME_Y = 16, VAL_Y = 36, BOSS_H = 6, CROWD_Y = 36, CROWD_H = 40, BUY_W = 170, BUY_H = 44, BUY_X = LIST_W - BUY_W - 6;   // every buy button has the same size
+const HP_Y = AY + AH, INFO_Y = HP_Y + 32, TAB_Y = INFO_Y + 38, LIST_Y = TAB_Y + 48, LIST_X = 26, LIST_W = 488, PITCH = 64, NAME_Y = 15, VAL_Y = 38, BOSS_H = 6, CROWD_Y = 36, CROWD_H = 40, BUY_W = 170, BUY_H = 44, BUY_X = LIST_W - BUY_W - 6;   // every buy button has the same size
 const INK = '#2b1d1a', CREAM = '#f4ecd4', GOLD = '#f2d27a', DIM = '#4e3426', MUTED = '#6a5442', LIME = '#c8e08a', ROSE = '#ffb09a';
-// THE TYPE SCALE. Every text in the game uses one of these: [font, whole-number scale, outline in letter pixels (only drawn where asked for)].
-// The letters are pictures on the art sheet, baked at the font's own size: j10, j15 and j20 have capitals of 10, 15 and 20 px, small has 11. In % of the game's width: currency 6.3, header 5, small 3.
+// K = screen pixels per game px. The canvas has the screen's real resolution and the camera zooms by K, so everything else still counts in game px
+let K = 1;
+// THE TYPE SCALE. Every text in the game uses one of these: [font, size in game px, outline in game px (only drawn where asked for)]
 const TYPE = {
-  currency: ['j20', 1],     // gold, glory
-  header:   ['j15', 1],     // STAGE N, window titles
-  rowTitle: ['j15', 1],
-  tab:      ['j15', 1],
-  buy:      ['small', 1],   // every button
-  rowText:  ['small', 1],   // stat lines, rewards, levels
-  bar:      ['small', 1, 1],   // labels on the boss, crowd and health bars
-  // words over the arena: small, middle, big, huge. The big ones are drawn double, so they match the 2 px squares of the art
-  20: ['j10', 1, 2], 30: ['j15', 1, 2], 40: ['j10', 2, 2], 50: ['j15', 2, 3],
+  currency: ['bold', 30],     // gold, glory
+  header:   ['title', 28],    // STAGE N, window titles
+  title:    ['title', 21],    // row titles, tabs
+  body:     ['semi', 19],     // buttons, prices, sentences
+  small:    ['medium', 17],   // levels, stat lines
+  bar:      ['semi', 17, 1.5],   // labels on moving bars
+  // over the arena: damage numbers, then words
+  hit: ['bold', 20, 2], crit: ['bold', 27, 2], huge: ['bold', 34, 2.5],
+  say: ['title', 20, 2], word: ['title', 26, 2], shout: ['title', 34, 2.5], boss: ['title', 42, 3],
+};
+const FACE = { title: [400, 'Marcellus', 'Marcellus-Regular'], medium: [500, 'Barlow Semi Condensed', 'BarlowSemiCondensed-Medium'], semi: [600, 'Barlow Semi Condensed', 'BarlowSemiCondensed-SemiBold'], bold: [700, 'Barlow Semi Condensed', 'BarlowSemiCondensed-Bold'] };
+// a font that fails to load falls back to the phone's own, so the game always starts
+const loadFaces = () => Promise.allSettled(Object.values(FACE).map(([weight, name, file]) => new FontFace(name, `url(fonts/${file}.ttf)`, { weight }).load().then((f) => document.fonts.add(f))));
+
+// All letters are drawn once into one picture, at the exact size they have on this screen. Again only when the screen size changes.
+let bakedK = 0;
+const KERN = {};   // how much closer a pair of letters stands, as a share of the font size: KERN[face][second][first]
+const bakeFonts = (scene) => {
+  if (bakedK === K) return;
+  bakedK = K;
+  const tex = scene.textures.exists('letters') ? scene.textures.get('letters') : scene.textures.createCanvas('letters', 2048, 64), c = tex.context, WIDE = 2048, jobs = [], sets = {};
+  const pen = (face, px) => { c.font = `${FACE[face][0]} ${px}px "${FACE[face][1]}", ${face === 'title' ? 'serif' : 'sans-serif'}`; }, wide = (s) => c.measureText(s).width;
+  for (const face of Object.keys(FACE)) if (!KERN[face]) {
+    pen(face, 200); KERN[face] = {};
+    const one = []; for (let a = 33; a < 127; a++) one[a] = wide(String.fromCharCode(a));
+    for (let b = 33; b < 127; b++) { const row = KERN[face][b] = {}; for (let a = 33; a < 127; a++) { const k = (wide(String.fromCharCode(a, b)) - one[a] - one[b]) / 200; if (Math.abs(k) > 0.004) row[a] = k; } }
+  }
+  let x = 1, y = 1, row = 0;
+  for (const [key, [face, size, line = 0]] of Object.entries(TYPE)) {
+    const px = size * K; pen(face, px);
+    // the middle of a line is the middle of its capitals, so centred text looks centred
+    const h = Math.round(px * 1.2), base = Math.round((h + c.measureText('H').actualBoundingBoxAscent) / 2), set = sets[key] = { h, chars: {}, fat: line ? {} : null };
+    for (let code = 32; code < 127; code++) {
+      const ch = String.fromCharCode(code), m = c.measureText(ch), kerning = {}; for (const [a, k] of Object.entries(KERN[face][code] || {})) { const n = Math.round(k * px); if (n) kerning[a] = n; }
+      for (const r of line ? [0, line * K] : [0]) {
+        const pad = Math.ceil(r) + 1, l = Math.ceil(m.actualBoundingBoxLeft) + pad, up = Math.ceil(m.actualBoundingBoxAscent) + pad, w = code === 32 ? 0 : l + Math.ceil(m.actualBoundingBoxRight) + pad, gh = code === 32 ? 0 : up + Math.ceil(m.actualBoundingBoxDescent) + pad;
+        if (x + w + 1 > WIDE) { x = 1; y += row + 1; row = 0; }
+        (r ? set.fat : set.chars)[code] = { x, y, width: w, height: gh, centerX: w >> 1, centerY: gh >> 1, xOffset: -l, yOffset: base - up, xAdvance: Math.round(m.width), data: {}, kerning };
+        if (w) jobs.push([face, px, ch, x + l, y + up, r]);
+        x += w + 1; row = Math.max(row, gh);
+      }
+    }
+  }
+  const tall = y + row + 1;
+  tex.setSize(WIDE, tall); c.clearRect(0, 0, WIDE, tall); c.fillStyle = c.strokeStyle = '#ffffff'; c.lineJoin = 'round';
+  for (const [face, px, ch, X, Y, r] of jobs) { pen(face, px); c.fillText(ch, X, Y); if (r) { c.lineWidth = r * 2; c.strokeText(ch, X, Y); } }
+  tex.refresh(); tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
+  const cache = scene.cache.bitmapFont;
+  for (const [key, { h, chars, fat }] of Object.entries(sets)) {
+    for (const g of [...Object.values(chars), ...Object.values(fat || {})]) Object.assign(g, { u0: g.x / WIDE, v0: 1 - g.y / tall, u1: (g.x + g.width) / WIDE, v1: 1 - (g.y + g.height) / tall });
+    if (!cache.exists(key)) cache.add(key, { data: { font: key, size: 1 }, texture: 'letters', frame: '__BASE' });
+    Object.assign(cache.get(key).data, { lineHeight: h, chars, fat });
+  }
 };
 const drawLetters = Phaser.GameObjects.BitmapText.prototype.renderWebGL;
-// Text made of baked letters: always on whole pixels, always a whole-number scale, and changing it costs no new picture
-class PixText extends Phaser.GameObjects.BitmapText {
+// Text made of those letters, always on whole screen pixels. Changing it costs no new picture
+class Words extends Phaser.GameObjects.BitmapText {
   constructor(scene, x, y, s, type, color, ox, oy, line) {
-    super(scene, x, y, TYPE[type][0], s, TYPE[type][1], ox === 0.5 ? 1 : ox ? 2 : 0);
-    this.outlined = line; this.y0 = y; this.up = 0;
-    this.face(type).setColor(color).setOrigin(ox, oy);
+    super(scene, x, y, type, s, 1 / K, ox === 0.5 ? 1 : ox ? 2 : 0);
+    this.type0 = type; this.k = K; this.outlined = line; this.y0 = y;
+    this.setColor(color).setOrigin(ox, oy);
   }
   face(type) {
-    if (this.type0 === type) return this;
-    const [font, n, line] = TYPE[this.type0 = type];
-    this.font = font; this.fontData = this.scene.cache.bitmapFont.get(font).data; this.n = n; this.line = this.outlined ? line : 0;
-    return this.setFontSize(n + this.up);
+    if (this.type0 !== type) { this.font = this.type0 = type; this.fontData = this.scene.cache.bitmapFont.get(type).data; this._dirty = true; }
+    return this;
   }
   setColor(c) { if (c !== this.color) { this.color = c; this.setTint(parseInt(c.slice(1), 16)); } return this; }
-  // bump: one scale step bigger while above a half (if it fits the screen). hop: one art pixel higher. Both can be tweened from 1 to 0
+  // bump: a little bigger, if it fits the screen. hop: one art pixel higher. Both can be tweened from 1 to 0
   get bump() { return this._bump || 0; }
-  set bump(v) { this._bump = v; const up = v > 0.5 && this.width / (this.n + this.up) * (this.n + 1) < W - 16 ? 1 : 0; if (up !== this.up) { this.up = up; this.setFontSize(this.n + up); } }
+  set bump(v) { this._bump = v; this.setScale(1); if (v > 0) this.setScale(1 + v * clamp((W - 16) / this.width - 1, 0, 0.2)); }
   get hop() { return this._hop || 0; }
   set hop(v) { this._hop = v; this.y = this.y0 - (v > 0.3 ? 2 : 0); }
   getTextBounds(round) {
+    if (this.k !== K) { this.k = K; this._dirty = true; this.setFontSize(1 / K); }   // the letters were drawn again for a new screen size
     const b = super.getTextBounds(round);
-    this._displayOriginX = Math.round(this._displayOriginX); this._displayOriginY = Math.round(this._displayOriginY);
-    if (this._align) for (const q of b.characters) q.x = Math.round(q.x);
+    if (this._align && this.snapped !== b.characters) { this.snapped = b.characters; for (const q of b.characters) q.x = Math.round(q.x * K) / K; }
     return b;
   }
   // the outline is the same word in fatter letters, drawn first
   renderWebGL(renderer, t, ctx, matrix) {
-    if (t.line) {
-      const b = t.getTextBounds(false), chars = b.characters, color = t.tintTopLeft;
-      if (t.lineOf !== chars) { const fat = t.fontData.lines[t.line], n = t.fontSize; t.lineOf = chars; t.fat = chars.map((q) => { const g = fat[q.code] || q.glyph; return { ...q, glyph: g, x: q.x + (g.xOffset - q.glyph.xOffset) * n, y: q.y + (g.yOffset - q.glyph.yOffset) * n, w: g.width * n, h: g.height * n }; }); }
+    const b = t.getTextBounds(false), { x, y } = t, dx = (matrix ? matrix.tx : 0) - t.displayOriginX * t.scaleX, dy = (matrix ? matrix.ty : 0) - t.displayOriginY * t.scaleY;
+    t.x = Math.round((x + dx) * K) / K - dx; t.y = Math.round((y + dy) * K) / K - dy;
+    if (t.outlined && t.fontData.fat) {
+      const chars = b.characters, color = t.tintTopLeft;
+      if (t.lineOf !== chars) { const n = 1 / K; t.lineOf = chars; t.fat = chars.map((q) => { const g = t.fontData.fat[q.code]; return { ...q, glyph: g, x: q.x + (g.xOffset - q.glyph.xOffset) * n, y: q.y + (g.yOffset - q.glyph.yOffset) * n, w: g.width * n, h: g.height * n }; }); }
       b.characters = t.fat; t.setTint(0x2b1d1a);
       drawLetters(renderer, t, ctx, matrix);
       b.characters = chars; t.setTint(color);
     }
     drawLetters(renderer, t, ctx, matrix);
+    t.x = x; t.y = y;
   }
 }
-// the baked letters in the form Phaser wants
-const addFonts = (cache) => {
-  const { width: w, height: h } = SHEET, glyphs = (set) => Object.fromEntries(Object.entries(set).map(([c, [x, y, gw, gh, l, t, adv]]) => [c, { x, y, width: gw, height: gh, centerX: gw >> 1, centerY: gh >> 1, xOffset: l, yOffset: t, xAdvance: adv, data: {}, kerning: {}, u0: x / w, v0: 1 - y / h, u1: (x + gw) / w, v1: 1 - (y + gh) / h }]));
-  for (const [k, f] of Object.entries(ART.fonts)) cache.add(k, { data: { font: k, size: 1, lineHeight: f.h, chars: glyphs(f.g), lines: Object.fromEntries(Object.entries(f.o).map(([r, set]) => [r, glyphs(set)])) }, texture: 'art', frame: '__BASE' });
-};
 const LOOK = { walker: 'foe', runner: 'run', brute: 'giant', head: 'head' };
 const roman = (n) => [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']].reduce((s, [v, c]) => { while (n >= v) { s += c; n -= v; } return s; }, '');
-// normal capitals in lists: this font's capital K looks like an H
+// normal capitals in lists
 const nice = (s) => s.toLowerCase().replace(/^\w/, (c) => c.toUpperCase()).replace(/\bhp\b/g, 'HP').replace(' mars', ' Mars');
 const TAU = Math.PI * 2, STEP = [0, 1, 0, 2];
 const turn = (k, a) => ((Math.round(a / TAU * ART.turns[k]) % ART.turns[k]) + ART.turns[k]) % ART.turns[k];
 const facing = (x, y, tx, ty) => Math.atan2(tx - x, -(ty - y));
-// K = screen pixels per game px. The canvas has the screen's real resolution and the camera zooms by K, so everything else still counts in game px
-let K = 1;
 const fitK = () => { const r = document.getElementById('game').getBoundingClientRect(); return Math.min((r.width || W) / W, (r.height || CFG.H) / CFG.H) * (window.devicePixelRatio || 1); };
 const fitH = () => { const g = document.getElementById('game'), w = g.clientWidth || 540, h = g.clientHeight || 1170; return w > h * 0.72 ? 1170 : clamp(Math.round(270 * h / w) * 2, 1060, 1300); };
 
@@ -81,7 +120,7 @@ Object.assign(Play.prototype, {
   pic(parent, x, y, frame, scale = 2) { const i = this.add.image(x, y, 'art', frame).setScale(scale); parent?.add(i); return i; },
   px(parent, x, y, w, h, color, alpha = 1) { const i = this.add.image(x, y, 'art', 'px').setOrigin(0).setScale(w, h).setTint(color).setAlpha(alpha); parent?.add(i); return i; },
   txt(parent, x, y, s, size, color, ox = 0, oy = 0.5, line = false) {
-    const t = this.add.existing(new PixText(this, Math.round(x), Math.round(y), s, size, color, ox, oy, line));
+    const t = this.add.existing(new Words(this, Math.round(x), Math.round(y), s, size, color, ox, oy, line));
     parent?.add(t);
     return t;
   },
@@ -95,10 +134,9 @@ Object.assign(Play.prototype, {
   // a button is a plate that sinks when pressed. on() says whether it can be used now
   button(parent, x, y, w, h, color, label, size, cb, o = {}) {
     const b = { parent, x, y, w, h, color, cb, on: () => true, size, ...o, img: this.plate(parent, x, y, w, h, color) };
-    b.t = this.txt(parent, x + w / 2, y + h / 2 - 2, label, size, INK, 0.5).setLineSpacing(-4);
+    b.t = this.txt(parent, x + w / 2, y + h / 2 - 4, label, size, INK, 0.5);
     b.set = (color, label, ink = color === 'gold' || color === 'cream' || color === 'tan' ? INK : CREAM) => { b.color = color; b.t.setText(label).setColor(ink); b.draw(); return b; };
-    // the text is lifted a little: most cuts of the font sit low in their box
-    b.draw = () => { b.img.wear('b_' + b.color + (b.down ? '_d' : '')); b.t.y = b.y + b.h / 2 - (size === 40 ? 2 : 4) + (b.down ? 4 : 0); if (b.extra) for (const q of b.extra) q.y = q.y0 + (b.down ? 4 : 0); };
+    b.draw = () => { b.img.wear('b_' + b.color + (b.down ? '_d' : '')); b.t.y = b.y + b.h / 2 - 4 + (b.down ? 4 : 0); if (b.extra) for (const q of b.extra) q.y = q.y0 + (b.down ? 4 : 0); };
     b.press = (d) => { if (b.down !== d) { b.down = d; b.draw(); } };
     b.show = (v) => { b.hidden = !v; b.img.setVisible(v); b.t.setVisible(v); if (b.extra) for (const q of b.extra) q.setVisible(v); };
     b.set(color, label);
@@ -118,7 +156,7 @@ Object.assign(Play.prototype, {
 
   // ---------- setup ----------
   create() {
-    if (!this.cache.bitmapFont.exists('j10')) addFonts(this.cache.bitmapFont);
+    bakeFonts(this);
     if (!this.textures.exists('art')) this.textures.addAtlas('art', SHEET, { frames: Object.fromEntries(Object.entries(ART.map).map(([k, [x, y, w, h, l, t, fw, fh]]) => [k, { frame: { x, y, w, h }, rotated: false, trimmed: true, spriteSourceSize: { x: l, y: t, w, h }, sourceSize: { w: fw, h: fh } }])) });
     if (matchMedia('(prefers-reduced-motion: reduce)').matches && !loadSave().opt) Object.assign(this.S.opt, { shake: 0.4, flash: 0 });
     this.flying = { grain: 0, stone: 0, den: 0 };   // collected but still in the air: hidden from the counters
@@ -161,7 +199,7 @@ Object.assign(Play.prototype, {
   relayout() {
     CFG.H = fitH(); K = fitK();
     this.scale.zoom = 1 / (window.devicePixelRatio || 1); this.scale.resize(Math.round(W * K), Math.round(CFG.H * K));
-    this.cameras.main.setOrigin(0).setZoom(K);
+    this.cameras.main.setOrigin(0).setZoom(K); bakeFonts(this);
     for (const p of this.pillars) p.foot.y = CFG.H - 28;
     this.scrollBy(0);
   },
@@ -183,26 +221,26 @@ Object.assign(Play.prototype, {
     UP.forEach((u, i) => {
       const r = row(H, i, u.k, () => this.tapBuy(r)), y = r.y;
       r.icon = this.pic(H.c, 34, y + 25, `i_${u.k}_0`); r.x0 = 34;
-      r.name = this.txt(H.c, 68, y + NAME_Y, nice(u.name), 'rowTitle', INK); r.lv = this.txt(H.c, 76 + r.name.width, y + NAME_Y + 2, '', 'rowText', MUTED); r.val = this.txt(H.c, 68, y + VAL_Y, '', 'rowText', MUTED);
-      r.btn = this.button(H.c, BUY_X, y + 6, BUY_W, BUY_H, 'gold', '', 'buy', r.act, { list: H, row: r, hold: () => this.canBuy(u.k) });
+      r.name = this.txt(H.c, 68, y + NAME_Y, nice(u.name), 'title', INK); r.lv = this.txt(H.c, 76 + r.name.width, y + NAME_Y + 1, '', 'small', MUTED); r.val = this.txt(H.c, 68, y + VAL_Y, '', 'small', MUTED);
+      r.btn = this.button(H.c, BUY_X, y + 6, BUY_W, BUY_H, 'gold', '', 'body', r.act, { list: H, row: r, hold: () => this.canBuy(u.k) });
       this.costs(r, H.c, 1);
-      r.auto = this.button(H.c, BUY_X - 44, y + 10, 38, 36, 'gold', 'A', 'buy', () => this.switchAuto(u.k), { list: H });
+      r.auto = this.button(H.c, BUY_X - 44, y + 10, 38, 36, 'gold', 'A', 'body', () => this.switchAuto(u.k), { list: H });
       r.auto.show(false);
     });
     const Rm = list('rome', LIST_Y + 30, BK.length);
     BK.forEach((k, i) => {
       const r = row(Rm, i, k, () => this.tapBuild(r)), y = r.y;
       r.icon = this.pic(Rm.c, 36, y + 25, `h_${k}_0`); r.x0 = 36;
-      r.name = this.txt(Rm.c, 72, y + NAME_Y, nice(R.b[k].name), 'rowTitle', INK); r.lv = this.txt(Rm.c, 0, y + NAME_Y + 2, '', 'rowText', MUTED); r.val = this.txt(Rm.c, 72, y + VAL_Y, '', 'rowText', MUTED);
+      r.name = this.txt(Rm.c, 72, y + NAME_Y, nice(R.b[k].name), 'title', INK); r.lv = this.txt(Rm.c, 0, y + NAME_Y + 1, '', 'small', MUTED); r.val = this.txt(Rm.c, 72, y + VAL_Y, '', 'small', MUTED);
       r.lv.x = 72 + r.name.width + 8;
-      r.btn = this.button(Rm.c, BUY_X, y + 6, BUY_W, BUY_H, 'gold', '', 'buy', r.act, { list: Rm, row: r, hold: () => this.canBuild(k) });
+      r.btn = this.button(Rm.c, BUY_X, y + 6, BUY_W, BUY_H, 'gold', '', 'body', r.act, { list: Rm, row: r, hold: () => this.canBuild(k) });
       this.costs(r, Rm.c, 2);
     });
     const T = list('trials', LIST_Y, Object.keys(CFG.trials.t).length);
     Object.entries(CFG.trials.t).forEach(([k, t], i) => {
       const r = row(T, i, k, () => this.tapTrial(r.k)), y = r.y;   // which trial a row shows can change, see drawTrialList
-      r.name = this.txt(T.c, 14, y + NAME_Y, nice(t.name), 'rowTitle', INK); r.val = this.txt(T.c, 38, y + VAL_Y, '', 'rowText', MUTED); r.gift = this.pic(T.c, 23, y + VAL_Y + 1, 's_gift');
-      r.btn = this.button(T.c, BUY_X, y + 6, BUY_W, BUY_H, 'gold', '', 'buy', r.act, { list: T, row: r });
+      r.name = this.txt(T.c, 14, y + NAME_Y, nice(t.name), 'title', INK); r.val = this.txt(T.c, 38, y + VAL_Y, '', 'small', MUTED); r.gift = this.pic(T.c, 23, y + VAL_Y + 1, 's_gift');
+      r.btn = this.button(T.c, BUY_X, y + 6, BUY_W, BUY_H, 'gold', '', 'body', r.act, { list: T, row: r });
       r.sign = this.pic(T.c, BUY_X + BUY_W / 2, y + 26, 's_lock');
     });
     this.thumb = this.px(null, LIST_X + LIST_W + 1, LIST_Y, 4, 40, 0xd9a63e).setDepth(3);
@@ -212,26 +250,26 @@ Object.assign(Play.prototype, {
     this.headBoard = this.pic(g, 0, HP_Y, 'board').setOrigin(0);
     this.gFly = this.add.container(0, 0); g.add(this.gFly); this.air = 0;   // rewards in flight: over the arena, but under every bar, tab and number of the panel
     this.resLine = this.add.container(0, LIST_Y - 2); g.add(this.resLine);
-    this.resTxt = Object.keys(RES).map((k, i) => { const x = LIST_X + 4 + i * 166; return { k, x: x + 10, sign: this.pic(this.resLine, x + 10, 12, 's_' + k), t: this.txt(this.resLine, x + 26, 12, '', 'buy', CREAM), rate: this.txt(this.resLine, 0, 12, '', 'rowText', '#c8b594') }; });
+    this.resTxt = Object.keys(RES).map((k, i) => { const x = LIST_X + 4 + i * 166; return { k, x: x + 10, sign: this.pic(this.resLine, x + 10, 12, 's_' + k), t: this.txt(this.resLine, x + 26, 12, '', 'body', CREAM), rate: this.txt(this.resLine, 0, 12, '', 'small', '#c8b594') }; });
     this.pillars = [0, W - 20].map((x) => {
       this.px(g, x ? x - 6 : x + 18, HP_Y + 30, 8, 700, 0x1a0e08, 0.3);
       this.pic(g, x, HP_Y + 56, 'p_shaft').setOrigin(0); this.pic(g, x, HP_Y + 30, 'p_cap').setOrigin(0);
       return { foot: this.pic(g, x, 0, 'p_foot').setOrigin(0) };
     });
     this.hpBar = this.bar(g, 0, HP_Y, W, 30, 'red');
-    this.hpTxt = this.txt(g, W / 2, HP_Y + 14, '', 'bar', CREAM, 0.5);
+    this.hpTxt = this.txt(g, W / 2, HP_Y + 15, '', 'bar', CREAM, 0.5);
     this.heartPics = [0, 1, 2].map((i) => this.pic(g, W / 2 + (i - 1) * 34, HP_Y + 15, 's_heart').setVisible(false));
-    this.coinPic = this.pic(g, LIST_X + 14, INFO_Y + 18, 's_coin');
-    this.goldTxt = this.txt(g, LIST_X + 36, INFO_Y + 15, '', 'currency', GOLD);
-    this.gloryTxt = this.txt(g, LIST_X + LIST_W - 2, INFO_Y + 15, '', 'currency', '#f0a080', 1);
+    this.coinPic = this.pic(g, LIST_X + 14, INFO_Y + 17, 's_coin');
+    this.goldTxt = this.txt(g, LIST_X + 36, INFO_Y + 17, '', 'currency', GOLD);
+    this.gloryTxt = this.txt(g, LIST_X + LIST_W - 2, INFO_Y + 17, '', 'currency', '#f0a080', 1);
     this.gloryPic = this.pic(g, 0, INFO_Y + 17, 's_laurel');
     this.tabs = ['hero', 'rome', 'trials'].map((k, i) => {
-      const b = this.button(g, LIST_X + i * 146, TAB_Y, 140, 44, 'brown', '', 'tab', () => this.openTab(k));
+      const b = this.button(g, LIST_X + i * 146, TAB_Y, 140, 44, 'brown', '', 'title', () => this.openTab(k));
       b.dot = this.pic(g, b.x + 127, TAB_Y + 14, 's_coin', 2).setVisible(false);
       b.lock = this.pic(g, b.x + 24, TAB_Y + 19, 's_lock').setVisible(false);
       return Object.assign(b, { k });
     });
-    const m = this.menuBtn = this.button(g, LIST_X + 438, TAB_Y, 50, 44, 'brown', '', 'tab', () => this.openMenu());
+    const m = this.menuBtn = this.button(g, LIST_X + 438, TAB_Y, 50, 44, 'brown', '', 'title', () => this.openMenu());
     m.extra = [10, 18, 26].map((d) => { const q = this.px(g, m.x + 14, TAB_Y + d, 22, 4, 0xf4ecd4); q.y0 = q.y; return q; });
   },
 
@@ -243,10 +281,10 @@ Object.assign(Play.prototype, {
     this.pic(low[0], 0, AY, 'board').setOrigin(0, 1);   // the same wood as below
     this.px(low[0], 0, AY - 2, W, 2, 0x2b1d1a);
     this.stageTxt = this.txt(g, W / 2, 13, '', 'header', CREAM, 0.5);
-    this.killTxt = this.txt(g, W - 12, 13, '', 'rowText', CREAM, 1);
+    this.killTxt = this.txt(g, W - 12, 13, '', 'small', CREAM, 1);
     this.prog = this.bar(g, 150, 25, 240, 10, 'gold'); this.prog.ghost.setAlpha(0);
     this.bossBar = this.bar(g, 4, 24, W - 8, 16, 'boss');   // on boss stages: his health instead of the kill line
-    this.bossTxt = this.txt(g, W / 2, 31, '', 'bar', '#ffffff', 0.5, 0.5, true);
+    this.bossTxt = this.txt(g, W / 2, 32, '', 'bar', '#ffffff', 0.5, 0.5, true);
     g.add(c);
     // the crowd bar: a marker per tier, the gold bonus at its end, a streak badge that only shows when it pays
     const b = this.crowdBar = this.bar(c, 4, CROWD_Y, W - 8, CROWD_H, 'bronze'), y = CROWD_Y + 2, h = CROWD_H - 4, mid = CROWD_Y + CROWD_H / 2; b.ghost.setAlpha(0);
@@ -254,10 +292,10 @@ Object.assign(Play.prototype, {
     this.shine = this.px(c, 6, y, 32, h, 0xfff6d8, 0.3).setVisible(false);
     this.crowdGlow = this.px(c, 6, y, W - 12, h, 0xfff6d8, 0);
     this.marks = CFG.hype.tiers.slice(0, -1).map((t) => { const x = 6 + Math.round((W - 12) * t / 200) * 2; return [this.px(c, x - 4, y, 8, h, 0x2b1d1a), this.px(c, x - 2, y, 4, h, 0xffffff)]; });
-    this.hypeTxt = this.txt(c, 20, mid - 1, '', 'bar', CREAM, 0, 0.5, true);
-    this.bonusTxt = this.txt(c, W - 20, mid - 1, '', 'bar', GOLD, 1, 0.5, true);
+    this.hypeTxt = this.txt(c, 20, mid, '', 'bar', CREAM, 0, 0.5, true);
+    this.bonusTxt = this.txt(c, W - 20, mid, '', 'bar', GOLD, 1, 0.5, true);
     this.bonusPic = this.pic(c, 0, mid, 'coin_0');
-    this.badge = [this.plate(c, 288, mid - 13, 94, 28, 'red'), this.txt(c, 335, mid - 2, '', 'bar', CREAM, 0.5)];
+    this.badge = [this.plate(c, 288, mid - 13, 94, 28, 'red'), this.txt(c, 335, mid - 3, '', 'bar', CREAM, 0.5)];
     this.tierWas = 0; this.tierFlash = 0;
   },
 
@@ -292,7 +330,7 @@ Object.assign(Play.prototype, {
     this.shade = (k, x, y) => this.pic(this.gShade, x, y + SHADE[k], 'shade_' + k);   // all shadows lie under all fighters
     this.pic(this.gHero, HC.x, HC.y + 4, 'halo').setAlpha(0.85); this.hero = this.pic(this.gHero, HC.x, HC.y, 'hero_0_0'); this.shade('hero', HC.x, HC.y);
     this.allies = Object.fromEntries(Object.entries(CFG.warriors.k).map(([k, a]) => [k, { a, look: { net: 'net', shield: 'guard', wolf: 'beast' }[k], img: this.pic(this.gPals, a.x, a.y, 'net_0_0'), act: 0, ox: 0, oy: 0 }]));
-    for (const o of Object.values(this.allies)) o.lv = this.txt(this.gRing, o.a.x + (o.look === 'guard' ? 38 : 0), o.a.y + (o.look === 'guard' ? 8 : 32), '', 30, INK, 0.5).setAlpha(0.6);
+    for (const o of Object.values(this.allies)) o.lv = this.txt(this.gRing, o.a.x + (o.look === 'guard' ? 38 : 0), o.a.y + (o.look === 'guard' ? 8 : 32), '', 'small', INK, 0.5).setAlpha(0.6);
     for (const o of Object.values(this.allies)) o.shade = this.shade(o.look, o.a.x, o.a.y);
     this.wolf = { img: this.pic(this.gPals, 0, 0, 'wolf_0_0'), shade: this.shade('wolf', 0, 0), x: this.allies.wolf.a.x + 34, y: this.allies.wolf.a.y + 14, run: null };
     this.bits = Array.from({ length: 140 }, () => ({ img: this.px(this.gFx, 0, 0, 4, 4, 0xffffff).setVisible(false), life: 0 }));   // small square bits, reused
@@ -306,13 +344,13 @@ Object.assign(Play.prototype, {
 
     // words and numbers don't shake, so they stay readable
     const o = this.over = this.add.container(0, AY).setDepth(8);
-    this.nums = Array.from({ length: 30 }, () => this.txt(o, 0, 0, '', 20, CREAM, 0.5, 0.5, true).setVisible(false));
-    this.bannerTxt = this.txt(o, W / 2, 160, '', 40, CREAM, 0.5, 0.5, true).setAlpha(0);
+    this.nums = Array.from({ length: 30 }, () => this.txt(o, 0, 0, '', 'hit', CREAM, 0.5, 0.5, true).setVisible(false));
+    this.bannerTxt = this.txt(o, W / 2, 160, '', 'shout', CREAM, 0.5, 0.5, true).setAlpha(0);
     this.lost = this.add.container(0, 0).setAlpha(0); o.add(this.lost);
     this.lostBg = this.plate(this.lost, 60, 6, W - 120, 80, 'dark');
-    this.lostTxt = [this.txt(this.lost, W / 2, 24, '', 30, '#ffb09a', 0.5), this.txt(this.lost, W / 2, 40, '', 20, CREAM, 0.5, 0)];
-    this.trialTxt = this.txt(o, W / 2, 62, '', 30, '#e8d4ff', 0.5, 0.5, true);
-    this.dbg = this.txt(o, 8, AH - 14, '', 20, '#e6d6ac', 0, 0.5, true);
+    this.lostTxt = [this.txt(this.lost, W / 2, 24, '', 'title', '#ffb09a', 0.5), this.txt(this.lost, W / 2, 40, '', 'body', CREAM, 0.5, 0)];
+    this.trialTxt = this.txt(o, W / 2, 62, '', 'word', '#e8d4ff', 0.5, 0.5, true);
+    this.dbg = this.txt(o, 8, AH - 14, '', 'bar', '#e6d6ac', 0, 0.5, true);
   },
 
   // ---------- touch: rows act when you let go, so a scroll never buys anything ----------
@@ -375,7 +413,7 @@ Object.assign(Play.prototype, {
   },
   openTab(k) {
     const open = k === 'hero' || (k === 'rome' ? this.romeOpen() : this.trialsOpen());
-    if (!open) return this.cheer('locked', (k === 'rome' ? 'ROME opens after stage ' + R.openBoss : 'TRIALS open after stage ' + CFG.trials.t.string.at), W / 2, AH - 60, 30, CREAM, 900);
+    if (!open) return this.cheer('locked', (k === 'rome' ? 'ROME opens after stage ' + R.openBoss : 'TRIALS open after stage ' + CFG.trials.t.string.at), W / 2, AH - 60, 'word', CREAM, 900);
     this.S.tab = k;
     this.refresh(); this.redraw();
   },
@@ -391,7 +429,7 @@ Object.assign(Play.prototype, {
     r.icon.setScale(2.7, 1.1); this.tweens.add({ targets: r.icon, scaleX: 2, scaleY: 2, duration: 380, ease: 'Back.easeOut' });
     for (const x of [-22, 0, 22]) this.flip('dust', 5, r.L.c, r.icon.x + x, r.y + 48, 14);
     if (this.houseLook(r.k) !== was && n) this.flip('hit', 4, r.L.c, r.icon.x, r.y + 24, 12, 3);
-    if (R.b[r.k].prod && R.doubleAt.includes(this.S.b[r.k])) this.cheer('double', R.b[r.k].name + ' DOUBLED!', W / 2, 200, 40, GOLD, 1300);
+    if (R.b[r.k].prod && R.doubleAt.includes(this.S.b[r.k])) this.cheer('double', R.b[r.k].name + ' DOUBLED!', W / 2, 200, 'shout', GOLD, 1300);
     this.saveGame();
     this.refresh();
   },
@@ -520,7 +558,7 @@ Object.assign(Play.prototype, {
     this.air++;
     const k = this.lastKill || HC, up = (this.gloryUp = ((this.gloryUp || 0) + 1) % 3) * 30, x = clamp(k.x, 130, W - 130), y = AY + clamp(k.y - 20, 160, AH - 60) - up;
     const c = this.add.container(x, y); this.gFly.add(c);
-    this.txt(c, 12, 0, '+' + fmt(+n.toFixed(1)), 30, '#f0a080', 0.5, 0.5, true); this.pic(c, -30, 0, 's_laurel');
+    this.txt(c, 12, 0, '+' + fmt(+n.toFixed(1)), 'crit', '#f0a080', 0.5, 0.5, true); this.pic(c, -30, 0, 's_laurel');
     this.tweens.chain({ targets: c, tweens: [{ y: y - 26, duration: 200, ease: 'Quad.easeOut' }, { x: this.gloryPic.x + 30, y: this.gloryPic.y, duration: 380, ease: 'Cubic.easeIn', onComplete: () => { c.destroy(); this.air--; pop(); } }] });
   },
   petals(n) { for (let i = 0; i < n; i++) this.bit(rnd(0, W), rnd(-60, 120), rnd(-30, 30), rnd(60, 150), rnd(1.2, 2.4), [0xac4430, 0xd06c4a, 0xece2c4, 0xf2d27a][i % 4], 4, 20); },
@@ -540,7 +578,7 @@ Object.assign(Play.prototype, {
     if (big > n.big) { n.big = big; this.numLook(n.t, big, color); }
     if (crit) n.t.pop = 0;
   },
-  numLook(t, big, color) { t.face([20, 30, 40][big]).setColor(color || (big ? GOLD : '#ffffff')); },
+  numLook(t, big, color) { t.face(['hit', 'crit', 'huge'][big]).setColor(color || (big ? GOLD : '#ffffff')); },
   // words use this too; they always show. At most 25 at once: the oldest fades out early
   number(x, y, s, big, color) {
     const live = this.nums.filter((q) => q.visible && q.age < q.life - 0.12).sort((p, q) => q.age - p.age);
@@ -549,9 +587,9 @@ Object.assign(Play.prototype, {
     this.numLook(t, big = +big, color);
     t.used = (t.used || 0) + 1; t.age = 0; t.life = big ? 0.8 : 0.55; t.pop = big ? 0 : 1; t.rise = [32, 54, 62][big]; t.y0 = Math.round(Math.max(50, y));
     // fans out to the first free spot next to numbers that are still fresh
-    const w = s.length * [11, 17, 22][big], near = this.nums.filter((q) => q !== t && q.visible && q.age < 0.6);
+    const w = t.setText(s).width, near = this.nums.filter((q) => q !== t && q.visible && q.age < 0.6);
     let px = x; for (const [dx, dy] of FAN) { const a = clamp(x + dx + rnd(-4, 4), 40, W - 40), b = Math.max(40, t.y0 + dy); px = a; if (!near.some((q) => Math.abs(q.x - a) < (q.wide + w) / 2 && Math.abs(q.y - b) < 22)) { t.y0 = b; break; } }
-    t.wide = w; t.setText(s).setPosition(Math.round(px), t.y0).setVisible(true).setAlpha(1);
+    t.wide = w; t.setPosition(Math.round(px), t.y0).setVisible(true).setAlpha(1);
     return t;
   },
   drawNumbers(dt) {
@@ -613,7 +651,7 @@ Object.assign(Play.prototype, {
   },
   note(s) { this.tipQ.unshift({ s, always: true }); },   // for testing: shows at once, on any stage
   tipTick(dt) {
-    const q = this.tipQ[0], b = this.tipBar ||= this.button(this.add.container(0, 0).setDepth(12), LIST_X, 0, LIST_W, 56, 'dark', '', 'buy', () => { this.tipLeft = 0; });
+    const q = this.tipQ[0], b = this.tipBar ||= this.button(this.add.container(0, 0).setDepth(12), LIST_X, 0, LIST_W, 56, 'dark', '', 'body', () => { this.tipLeft = 0; });
     if (!this.tipNow) b.show(false);
     if (!q) return;
     const wait = !q.always && (this.isBossStage() || this.lost.alpha > 0);
@@ -664,7 +702,7 @@ Object.assign(Play.prototype, {
   fit(t, s, room) { t.setText(s); if (t.width > room) t.setText(s.replace(' > ', '>')); return t; },
   // costs on a buy button: icon and number, next to each other in the middle of it
   costs(r, parent, n) {
-    r.cost = Array.from({ length: n }, () => ({ s: this.pic(parent, 0, 0, 's_coin').setVisible(false), t: this.txt(parent, 0, 0, '', 'buy', INK).setVisible(false) }));
+    r.cost = Array.from({ length: n }, () => ({ s: this.pic(parent, 0, 0, 's_coin').setVisible(false), t: this.txt(parent, 0, 0, '', 'body', INK).setVisible(false) }));
     r.btn.extra = r.cost.flatMap((c) => [c.s, c.t]);
   },
   price(r, parts) {
@@ -746,9 +784,9 @@ Object.assign(Play.prototype, {
     const S = this.S, t = CFG.trials.t[k], ban = (t.ban || []).map((u) => nice(UP_BY[u].name)).join(', '), lines = [
       ['Rule', t.rule], ...(ban ? [['Disabled upgrade' + (t.ban.length > 1 ? 's' : ''), ban]] : []), ['Goal', 'Beat stage ' + t.goal + (t.hearts ? ', three hearts' : ', one life')], ['Reward', t.win], ...(S.tried[k] ? [['Best try', 'Stage ' + S.tried[k]]] : [])];
     const h = 76 + lines.length * 66 + 136, m = this.modal(500, h, t.name);
-    lines.forEach(([a, b], i) => { m.text(W / 2, 86 + i * 66, a, 'rowText', '#c9a88c'); m.text(W / 2, 110 + i * 66, b, 'rowTitle', a === 'Reward' ? LIME : CREAM); });
+    lines.forEach(([a, b], i) => { m.text(W / 2, 86 + i * 66, a, 'small', '#c9a88c'); m.text(W / 2, 110 + i * 66, b, 'body', a === 'Reward' ? LIME : CREAM); });
     const y = 76 + lines.length * 66;
-    m.text(W / 2, y + 14, 'You start from zero. Your run waits.', 'rowText', '#c9a88c');
+    m.text(W / 2, y + 14, 'You start from zero. Your run waits.', 'small', '#c9a88c');
     m.button(148, y + 44, 216, 66, 'brown', 'Not now', () => m.close());
     m.button(392, y + 44, 216, 66, 'gold', 'START', () => { m.close(); this.startTrial(k); this.refresh(); });
   },
@@ -760,7 +798,7 @@ Object.assign(Play.prototype, {
     this.plate(c, m.x - 6, m.y - 6, w + 12, h + 16, 'gold'); this.plate(c, m.x, m.y, w, h, 'dark');
     if (title) this.txt(c, W / 2, m.y + 34, title, 'header', GOLD, 0.5);
     m.text = (x, y, s, size, color) => this.txt(c, x, m.y + y, s, size, color, 0.5, 0.5);
-    m.button = (x, y, bw, bh, color, label, cb, size = 'buy') => { const b = this.button(c, x - bw / 2, m.y + y, bw, bh, color, label, size, cb); m.btns.push(b); return b; };
+    m.button = (x, y, bw, bh, color, label, cb, size = 'body') => { const b = this.button(c, x - bw / 2, m.y + y, bw, bh, color, label, size, cb); m.btns.push(b); return b; };
     m.close = () => { this.modals = this.modals.filter((q) => q !== m); c.destroy(); this.paused = this.modals.length > 0; };
     this.modals.push(m);
     this.paused = true;
@@ -777,7 +815,7 @@ Object.assign(Play.prototype, {
     if (navigator.vibrate) opt('buzz', 162, 274, 204, () => (O.buzz ? 0 : 1));
     if (document.documentElement.requestFullscreen) m.button(378, 274, 204, 56, 'blue', 'Full screen', () => { m.close(); if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); });
     opt('nums', W / 2, 338, 420, () => ((O.nums ?? 2) + 2) % 3);
-    m.text(W / 2, 424, 'Testing', 'rowText', '#c9a88c');
+    m.text(W / 2, 424, 'Testing', 'small', '#c9a88c');
     const stats = () => 'Stats: ' + (S.stats ? 'on' : 'off'), speed = () => 'Speed x' + SPEED;
     const a = m.button(162, 446, 204, 56, 'brown', stats(), () => { S.stats = !S.stats; a.set('brown', stats()); }), b = m.button(378, 446, 204, 56, 'brown', speed(), () => { SPEED = SPEED < 3 ? 3 : SPEED < 10 ? 10 : 1; this.tweens.timeScale = SPEED; b.set('brown', speed()); });
     m.button(W / 2, 512, 420, 56, 'brown', 'Jump to a stage', () => this.openJumps());
@@ -793,7 +831,7 @@ Object.assign(Play.prototype, {
   // test saves; the real save is never touched
   openJumps() {
     const m = this.modal(500, 640, 'JUMP TO A STAGE'), go = (k) => () => { location.search = '?jump=' + k; };
-    m.text(W / 2, 74, 'Your own save is kept', 'rowText', CREAM);
+    m.text(W / 2, 74, 'Your own save is kept', 'small', CREAM);
     Object.keys(JUMPS).filter((k) => +k).forEach((k, i) => m.button(96 + (i % 4) * 116, 98 + Math.floor(i / 4) * 60, 108, 52, 'brown', k, go(k)));
     m.button(W / 2, 410, 456, 56, 'blue', 'All trials unlocked (stage ' + JUMPS.open.stage + ')', go('open'));
     m.button(W / 2, 474, 456, 56, 'blue', 'All trials won (stage ' + JUMPS.won.stage + ')', go('won'));
@@ -801,13 +839,13 @@ Object.assign(Play.prototype, {
   },
   showAway(s, push, gain) {
     const got = Object.keys(gain), full = s >= CFG.save.offlineCapH * 3600, n = this.affordable(), m = this.modal(500, 230 + got.length * 48 + (push ? 64 : 0), 'WHILE YOU WERE AWAY');
-    m.text(W / 2, 72, 'Rome worked for ' + (s < 60 ? Math.round(s) + ' seconds' : s < 7200 ? Math.round(s / 60) + ' minutes' : +(s / 3600).toFixed(1) + ' hours') + (full ? ' (stores full)' : ''), 'rowTitle', CREAM);
+    m.text(W / 2, 72, 'Rome worked for ' + (s < 60 ? Math.round(s) + ' seconds' : s < 7200 ? Math.round(s / 60) + ' minutes' : +(s / 3600).toFixed(1) + ' hours') + (full ? ' (stores full)' : ''), 'body', CREAM);
     let y = 112;
     const from = {};
     for (const k of got) { const t = m.text(W / 2 + 16, y, '+' + fmt(Math.floor(gain[k])) + ' ' + RES[k].name, 'currency', RES[k].color); this.pic(m.c, W / 2 - t.width / 2 - 10, m.y + y, 's_' + k, 3); from[k] = m.y + y; y += 48; }
-    if (push) { m.text(W / 2, y, 'Hero at stage ' + this.S.stage + (push.up ? ' (new best ' + this.S.best + ')' : '') + '\n+' + fmt(push.gold) + ' gold', 'rowTitle', GOLD); y += 60; }
-    m.text(W / 2, y, n ? 'Enough for ' + n + (n > 1 ? ' upgrades!' : ' upgrade!') : 'Saving up for the next upgrade', 'rowTitle', LIME);
-    m.button(W / 2, y + 22, 300, 72, 'gold', 'COLLECT', () => { m.close(); this.S.tab = 'rome'; this.payout(gain, from); }, 'header');
+    if (push) { m.text(W / 2, y, 'Hero at stage ' + this.S.stage + (push.up ? ' (new best ' + this.S.best + ')' : '') + '\n+' + fmt(push.gold) + ' gold', 'body', GOLD); y += 60; }
+    m.text(W / 2, y, n ? 'Enough for ' + n + (n > 1 ? ' upgrades!' : ' upgrade!') : 'Saving up for the next upgrade', 'body', LIME);
+    m.button(W / 2, y + 22, 300, 72, 'gold', 'COLLECT', () => { m.close(); this.S.tab = 'rome'; this.payout(gain, from); });
   },
   // The loot is already saved. This only shows it landing, then the crowd greets you with a free ROAR.
   payout(gain, from) {
@@ -834,23 +872,23 @@ Object.assign(Play.prototype, {
       const S = this.S;
       if (!S.trial) { S.hype = 100; S.roar = CFG.hype.roarTime; S.tier = this.hypeTier(); }   // no Glory, so reopening can't farm it
       this.shake(0.6);
-      this.cheer('roar', 'ROME WELCOMES YOU!', W / 2, 200, 40, GOLD, 1500);
+      this.cheer('roar', 'ROME WELCOMES YOU!', W / 2, 200, 'shout', GOLD, 1500);
       this.refresh();
     });
   },
   offerWarrior() {
     const S = this.S, m = this.modal(500, 460, 'A WARRIOR JOINS YOU');
-    m.text(W / 2, 70, 'Choose who fights beside you', 'rowTitle', CREAM);
+    m.text(W / 2, 70, 'Choose who fights beside you', 'body', CREAM);
     Object.entries(CFG.warriors.k).forEach(([k, a], i) => {
       const top = 94 + i * 120, x = 330, l = S.team[k];
       const b = m.button(W / 2, top, 472, 112, 'cream', '', () => {
         S.team[k]++;
         m.close();
-        this.cheer('joined', a.short + (l ? ' LEVEL ' + (l + 1) + '!' : ' JOINS YOU!'), W / 2, 200, 40, LIME, 1300);
+        this.cheer('joined', a.short + (l ? ' LEVEL ' + (l + 1) + '!' : ' JOINS YOU!'), W / 2, 200, 'shout', LIME, 1300);
         this.party = 1.5;
         this.refresh(); this.saveGame();
       });
-      const art = this.pic(m.c, 90, m.y + top + 50, { net: 'net', shield: 'guard', wolf: 'beast' }[k] + '_12_0', 3), bits = [art, m.text(x, top + 20, nice(a.name) + (l ? ' ' + roman(l + 1) : ''), 'rowTitle', INK), m.text(x, top + 66, l ? a.up : a.does, 'rowText', MUTED)];
+      const art = this.pic(m.c, 90, m.y + top + 50, { net: 'net', shield: 'guard', wolf: 'beast' }[k] + '_12_0', 3), bits = [art, m.text(x, top + 20, nice(a.name) + (l ? ' ' + roman(l + 1) : ''), 'title', INK), m.text(x, top + 66, l ? a.up : a.does, 'small', MUTED)];
       if (k === 'wolf') bits.push(this.pic(m.c, 140, m.y + top + 58, 'wolf_12_0', 2));
       for (const q of bits) q.y0 = q.y;
       b.extra = bits;
@@ -858,7 +896,7 @@ Object.assign(Play.prototype, {
   },
   // the fight stands still until you tap: a gift after a giant, or the break before a wave
   buildWait() {
-    const mk = (x, w, color, k) => { const b = this.button(this.over, x - w / 2, 236, w, k === 'wave' ? 130 : 100, color, '', 30, () => this.choose(k)); this.btns.push(b); return b; };
+    const mk = (x, w, color, k) => { const b = this.button(this.over, x - w / 2, 236, w, k === 'wave' ? 130 : 100, color, '', 'body', () => this.choose(k)); this.btns.push(b); return b; };
     this.waitUi = { gold: mk(143, 230, 'gold', 'gold'), heal: mk(397, 230, 'green', 'heal'), wave: mk(270, 440, 'gold', 'wave') };
     this.waitWas = undefined;
     for (const b of Object.values(this.waitUi)) b.show(false);
@@ -1025,7 +1063,7 @@ Object.assign(Play.prototype, {
     this.hpBar.set(m.hearts ? S.hearts / m.hearts : S.hp / maxHp, rdt);
     for (const q of [this.hpBar.back, this.hpBar.fill, this.hpBar.ghost]) q.y = (q === this.hpBar.back ? HP_Y : HP_Y + 2) + kick;
     if ((this.hpT = (this.hpT || 0) - rdt) <= 0) { this.hpT = 0.1; this.hpTxt.setText(fmt(Math.max(0, Math.ceil(S.hp))) + ' / ' + fmt(Math.round(maxHp))); }
-    this.hpTxt.setVisible(!m.hearts).y = HP_Y + 14 + kick;
+    this.hpTxt.setVisible(!m.hearts).y = HP_Y + 15 + kick;
     this.hpBar.fill.setVisible(!m.hearts); this.hpBar.ghost.setVisible(!m.hearts);   // red hearts need the dark bar behind them
     this.heartPics.forEach((h, i) => h.setVisible(!!m.hearts && i < S.hearts));
     this.hpBar.fill.setTint(low && !this.paused && Math.sin(this.clock * 6) > 0 ? 0xffb090 : 0xffffff);
@@ -1099,8 +1137,8 @@ Object.assign(Play.prototype, {
 // ---------- start, once the art is ready ----------
 const SHEET = new Image();
 let GAME;
-SHEET.onload = () => {
+SHEET.src = ART.img;
+Promise.all([SHEET.decode(), loadFaces()]).then(() => {
   CFG.H = fitH(); K = fitK();
   GAME = new Phaser.Game({ type: Phaser.AUTO, parent: 'game', width: Math.round(W * K), height: Math.round(CFG.H * K), backgroundColor: '#2b1d1a', pixelArt: true, roundPixels: true, input: { activePointers: 2 }, audio: { disableWebAudio: location.protocol === 'file:' }, scale: { mode: Phaser.Scale.NONE, zoom: 1 / (window.devicePixelRatio || 1), autoCenter: Phaser.Scale.CENTER_BOTH }, scene: [Play] });
-};
-SHEET.src = ART.img;
+});
