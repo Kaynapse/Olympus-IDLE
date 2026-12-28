@@ -77,7 +77,7 @@ class Words extends Phaser.GameObjects.BitmapText {
   setColor(c) { if (c !== this.color) { this.color = c; this.setTint(parseInt(c.slice(1), 16)); } return this; }
   // bump: a little bigger, if it fits the screen. hop: one art pixel higher. Both can be tweened from 1 to 0
   get bump() { return this._bump || 0; }
-  set bump(v) { this._bump = v; this.setScale(1); if (v > 0) this.setScale(1 + v * clamp((W - 16) / this.width - 1, 0, 0.2)); }
+  set bump(v) { if (v === this._bump) return; this._bump = v; this.setScale(1); if (v > 0) this.setScale(1 + v * clamp((W - 16) / this.width - 1, 0, 0.2)); }
   get hop() { return this._hop || 0; }
   set hop(v) { this._hop = v; this.y = this.y0 - (v > 0.3 ? 2 : 0); }
   getTextBounds(round) {
@@ -306,7 +306,7 @@ Object.assign(Play.prototype, {
     this.bonusTxt = this.txt(c, 0, mid, '', 'bonus', GOLD);
     this.bonusPic = this.pic(c, 0, mid, 'coin_0'); this.bonusMid = (box + W - 4) / 2;
     this.badge = [this.plate(c, 290, mid - 13, 94, 28, 'red'), this.txt(c, 337, mid - 3, '', 'bar', CREAM, 0.5)];
-    this.tierWas = 0; this.tierFlash = 0;
+    this.tierWas = 0; this.tierFlash = 0; this.closeT = 0;
   },
 
   // a dashed circle, one thin art pixel wide, cut off at the wall. Several frames let the dashes creep round
@@ -508,12 +508,28 @@ Object.assign(Play.prototype, {
   },
   fxShield(e) {
     if (e.shield > 0) return this.spray(e.x, e.y, Math.atan2(HC.y - e.y, HC.x - e.x), 0.8, 2, 140, [0xecd8b4, 0xc09a68]);
-    this.fxSign(e, 'crack');
-    this.spray(e.x, e.y, 0, Math.PI, 14, 240, [0xecd8b4, 0xc09a68, 0x5c4028], 6);
+    // it bursts: the pieces fly outward from its rim
+    for (let i = 0; i < 22; i++) { const a = i / 22 * TAU, v = rnd(110, 260); this.bit(e.x + Math.cos(a) * e.r * 1.4, e.y + Math.sin(a) * e.r * 1.4, Math.cos(a) * v, Math.sin(a) * v, rnd(0.3, 0.55), [0xecd8b4, 0xc09a68, 0x5c4028][i % 3], i % 2 ? 6 : 4); }
   },
+  // arrows bounce off: the ring jumps and throws sparks
+  fxImmune(e) {
+    const s = this.men.get(e), a = Math.atan2(HC.y - e.y, HC.x - e.x), r = e.r * 1.4;
+    if (s) s.ping = 1;
+    this.spray(e.x + Math.cos(a) * r, e.y + Math.sin(a) * r, a, 0.9, 7, 240, [0xffe6a0, 0xecd8b4, 0xffffff]);
+  },
+  // a heart breaks in two above the hero
+  fxHeart() {
+    for (const d of [-1, 1]) {
+      const h = this.pic(this.gFx, HC.x, HC.y - 54, 's_heart', 3), w = h.frame.realWidth;
+      h.setCrop(d < 0 ? 0 : w / 2, 0, w / 2, h.frame.realHeight);
+      this.tweens.add({ targets: h, x: h.x + d * 22, y: h.y + 26, rotation: d * 0.7, delay: 160, duration: 520, ease: 'Quad.easeIn' });
+      this.tweens.add({ targets: h, alpha: 0, delay: 460, duration: 240, onComplete: () => h.destroy() });
+    }
+  },
+  // a kill close to the hero: the stands jump up, their edge flashes gold, the crowd bar lights up and they cheer
+  fxClose() { this.closeT = 1; this.sfx('cheer', 4); },
   fxKill(e) {
     const s = this.men.get(e), a = Math.atan2(e.y - HC.y, e.x - HC.x), big = e.boss;
-    this.lastKill = this.spot(e);
     this.men.delete(e);
     if (s) {   // falls away from the arrow and fades
       const far = big ? 14 : 34;
@@ -560,16 +576,7 @@ Object.assign(Play.prototype, {
     else if (k === 'wolf') { const w = this.wolf; w.run = { x: x - Math.sign(x - w.x) * 16, y, t: 0, fx: w.x, fy: w.y }; }
     else { const d = Math.hypot(x - a.x, y - a.y) || 1; o.ox = (x - a.x) / d * 16; o.oy = (y - a.y) / d * 16; this.flip('hit', 4, this.gFx, x, y, 22); }
   },
-  fxGlory(n) {
-    // rises where the last enemy fell, then flies to the counter like gold does
-    const pop = () => { this.tweens.killTweensOf(this.gloryTxt); this.gloryTxt.hop = 1; this.tweens.add({ targets: this.gloryTxt, hop: 0, duration: 200 }); };
-    if (this.air > 6) return pop();
-    this.air++;
-    const k = this.lastKill || HC, up = (this.gloryUp = ((this.gloryUp || 0) + 1) % 3) * 30, x = clamp(k.x, 130, W - 130), y = AY + clamp(k.y - 20, 160, AH - 60) - up;
-    const c = this.add.container(x, y); this.gFly.add(c);
-    this.txt(c, 12, 0, '+' + fmt(+n.toFixed(1)), 'crit', '#e0b872', 0.5, 0.5, true); this.pic(c, -30, 0, 's_laurel');
-    this.tweens.chain({ targets: c, tweens: [{ y: y - 26, duration: 200, ease: 'Quad.easeOut' }, { x: this.gloryPic.x + 30, y: this.gloryPic.y, duration: 380, ease: 'Cubic.easeIn', onComplete: () => { c.destroy(); this.air--; pop(); } }] });
-  },
+  fxGlory() { for (const q of [this.gloryTxt, this.gloryPic]) this.tweens.killTweensOf(q); this.tweens.add({ targets: this.gloryTxt, bump: { from: 1, to: 0 }, duration: 320, ease: 'Quad.easeOut' }); this.tweens.add({ targets: this.gloryPic, scale: { from: 3, to: 2 }, duration: 320, ease: 'Back.easeOut' }); },
   petals(n) { for (let i = 0; i < n; i++) this.bit(rnd(0, W), rnd(-60, 120), rnd(-30, 30), rnd(60, 150), rnd(1.2, 2.4), [0xac4430, 0xd06c4a, 0xece2c4, 0xf2d27a][i % 4], 4, 20); },
 
   // Damage numbers. "few" (the default): only the blow that kills a giant, a hydra head or a boss, and what a boss loses, added up once a second.
@@ -969,7 +976,7 @@ Object.assign(Play.prototype, {
       if (s.bar) { s.big = e.type === 'brute'; s.hurt = (s.big || e.hp < e.maxHp) && s.img.visible; s.bar.setPosition(Math.round(x) - e.r, Math.round(y) - e.r - 14).setScale(Math.max(2, Math.round(e.r * 2 * Math.max(0, e.hp / e.maxHp))), 2); s.barBg.setPosition(s.bar.x - 1, s.bar.y - 1); }
       if (s.ring) {
         const f = e.immune ? 8 : e.shield > 0 ? Math.max(1, Math.ceil(e.shield / e.shieldMax * 8)) : 0; s.ring.setVisible(f > 0 && s.img.visible);
-        if (f) s.ring.setFrame(`ring${e.boss ? 'l' : e.type === 'brute' ? 'm' : 's'}_${f}`).setPosition(Math.round(x), Math.round(y)).setScale(e.boss ? 2.4 : 2).setTint(e.immune ? 0xffe6a0 : 0xffffff);
+        if (f) s.ring.setFrame(`ring${e.boss ? 'l' : e.type === 'brute' ? 'm' : 's'}_${f}`).setPosition(Math.round(x), Math.round(y)).setScale((e.boss ? 2.4 : 2) * (1 + 0.2 * (s.ping = Math.max(0, (s.ping || 0) - rdt * 5)))).setTint(e.immune && !(s.ping > 0.4) ? 0xffe6a0 : 0xffffff);
       }
       if (e.slow > 0 && !s.web) { s.web = this.pic(this.gMen, 0, 0, 'net_1x'); s.net = this.pic(this.gBars, 0, 0, 'sign_net'); }
       s.web?.setVisible(e.slow > 0).setPosition(Math.round(x), Math.round(y)).setAlpha(0.6);
@@ -1048,10 +1055,10 @@ Object.assign(Play.prototype, {
     this.party -= rdt; this.gasp -= rdt;
     if ((this.crowdT -= rdt) > 0) return;
     this.crowdT = 0.09;
-    const S = this.S, t = this.clock, roar = S.roar > 0 || this.party > 0, mood = roar ? 5 : S.hype < 5 ? 0 : 1 + S.tier, [moves, claps, waves, pace] = CHEER[mood], wave = (t * 1.6) % (TAU + 2) - Math.PI - 1, still = this.gasp > 0 && !roar;
+    const S = this.S, t = this.clock, roar = S.roar > 0 || this.party > 0, mood = roar ? 5 : S.hype < 5 ? 0 : 1 + S.tier, [moves, claps, waves, pace] = CHEER[mood], wave = (t * 1.6) % (TAU + 2) - Math.PI - 1, still = this.gasp > 0 && !roar, yay = this.closeT > 0;
     for (const f of this.fans) {
       const beat = Math.floor(t * f.sp * pace + f.ph) & 1, inWave = mood > 2 && Math.abs(f.a - wave) < 0.35;
-      const pose = still ? 0 : roar || inWave || (f.mood < waves && beat) ? 2 : f.mood < claps && beat ? 1 : 0, up = still ? 0 : roar ? 1 + beat : inWave || (f.mood < moves && beat) ? 1 : 0;
+      const pose = still ? 0 : roar || yay || inWave || (f.mood < waves && beat) ? 2 : f.mood < claps && beat ? 1 : 0, up = still ? 0 : roar || yay ? 1 + beat : inWave || (f.mood < moves && beat) ? 1 : 0;
       if (pose !== f.pose) { f.pose = pose; f.img.setFrame(f.n + pose); }
       if (up !== f.up) { f.up = up; f.img.setPosition(f.x + f.ix * up, f.y + f.iy * up); }
     }
@@ -1065,10 +1072,10 @@ Object.assign(Play.prototype, {
     this.shine.setVisible(roar).x = 6 + (this.clock * 260) % (CROWD_W - 36);   // only a roar shimmers
     this.hypeTxt.setText(losing ? 'LOSING THEM! ' + Math.ceil(S.hype) : roar ? 'ROAR!   SPEED x' + H.roarSpeed : 'CROWD ' + Math.floor(S.hype));
     if (S.tier > this.tierWas) this.tierFlash = 1;
-    this.tierWas = S.tier; this.tierFlash = Math.max(0, this.tierFlash - rdt * 2.5);
-    this.crowdGlow.setAlpha(Math.max(this.tierFlash * (S.opt.flash ? 0.8 : 0.3), S.hypePulse * 0.3)).setScale(Math.max(2, (CROWD_W - 4) * (this.tierFlash > 0 ? 1 : S.hype / 100)), CROWD_H - 4);
+    this.tierWas = S.tier; this.tierFlash = Math.max(0, this.tierFlash - rdt * 2.5); this.closeT = Math.max(0, this.closeT - rdt * 2.2);
+    this.crowdGlow.setAlpha(Math.max(this.tierFlash * (S.opt.flash ? 0.8 : 0.3), this.closeT * 0.35, S.hypePulse * 0.3)).setScale(Math.max(2, (CROWD_W - 4) * (this.tierFlash > 0 || this.closeT > 0 ? 1 : S.hype / 100)), CROWD_H - 4);
     this.marks.forEach((q, i) => q.setVisible(!roar && !losing).setTint(S.tier > i ? 0xfff0c0 : 0xb08a48));
-    this.bonusTxt.setText(times(this.hypeMult(S.tier))).hop = this.tierFlash;
+    this.bonusTxt.setText(times(this.hypeMult(S.tier))).bump = this.tierFlash;
     this.bonusPic.x = this.bonusMid - Math.round(this.bonusTxt.width / 2) - 4; this.bonusTxt.x = this.bonusPic.x + 14;
     const streak = S.streak >= H.streakMin && !roar && !losing;
     for (const q of this.badge) q.setVisible(streak);
@@ -1087,7 +1094,7 @@ Object.assign(Play.prototype, {
     // coloured edges
     this.hurtGlow = Math.max(0, this.hurtGlow - rdt * 2.6);
     const pulse = low && !this.paused ? 0.22 + 0.14 * Math.sin(this.clock * 5) : 0, red = roar ? pulse : Math.max(this.hurtGlow * (S.opt.flash ? 0.8 : 0.4), pulse);   // a roar stays gold, unless you are about to die
-    if (red > 0.02) this.edge.setTint(0xb02a1c).setAlpha(red); else this.edge.setTint(0xffc850).setAlpha(roar ? 0.2 + 0.05 * Math.sin(this.clock * 6) : 0);
+    if (red > 0.02) this.edge.setTint(0xb02a1c).setAlpha(red); else this.edge.setTint(0xffc850).setAlpha(roar ? 0.2 + 0.05 * Math.sin(this.clock * 6) : this.closeT * (S.opt.flash ? 0.22 : 0.1));
     // boss
     const b = S.boss;
     if (b && this.bossWas !== b) { this.bossBar.g = 1; this.bossBar.v = 1; }

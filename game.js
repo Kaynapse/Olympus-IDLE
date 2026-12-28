@@ -295,8 +295,6 @@ class Play extends Phaser.Scene {
     if (this.rule().waves) { S.wait = { wave: true }; S.kills = 0; S.sent = 0; S.spawnT = 0; }
     if (this.isBossStage()) {
       S.bossT = CFG.stage.bossDelay;   // spawn() announces him
-    } else {
-      this.banner('STAGE ' + S.stage, '#f4ecd4', 'shout', 350);
     }
     this.refresh();
   }
@@ -506,14 +504,14 @@ class Play extends Phaser.Scene {
   }
 
   loseHeart(e) {
-    const S = this.S, HC = CFG.hero, T = CFG.trials;
+    const S = this.S, T = CFG.trials;
     if (S.t < S.safeT) return;
     S.safeT = S.t + T.heartSafe;
     S.hearts--;
     this.shake(0.8);
     this.hitStop(CFG.feel.bigHitStopMs);
     this.fxHurt(e, 0, 1);
-    this.number(HC.x, HC.y - HC.r, 'HEART LOST', true, '#f08a68');
+    this.fxHeart();
     if (S.hearts <= 0) return this.die(e);
     for (const x of S.enemies) if (!x.dead) x.kb = T.heartPush;
   }
@@ -568,7 +566,7 @@ class Play extends Phaser.Scene {
     if (guard) return this.hit(guard, base, knock, noCrit, color, n);
     const S = this.S, F = CFG.feel;
     if (e.immune) {
-      if (S.t >= (e.immT || 0)) { e.immT = S.t + 0.4; this.number(e.x, e.y - e.r, 'IMMUNE', false, '#e0c49a'); }
+      if (S.t >= (e.immT || 0)) { e.immT = S.t + 0.4; this.fxImmune(e); }
       return;
     }
     if (e.shield > 0 && !e.armor) {   // Shield Wall: counts hits
@@ -648,8 +646,7 @@ class Play extends Phaser.Scene {
     S.hype = Math.min(100, S.hype + n);
     this.tip('crowd', 'Kill fast to excite the CROWD.\nA fuller bar pays more gold.');
     S.hypePulse = Math.min(1, S.hypePulse + n / 10);
-    const tier = this.hypeTier(), up = tier > S.tier;
-    S.tier = tier;
+    S.tier = this.hypeTier();
     if (this.rule().drain) return;   // no roars or cheers there, the bar is your life
     if (S.hype >= 100) {
       S.roar = H.roarTime;
@@ -657,8 +654,6 @@ class Play extends Phaser.Scene {
       if (!S.trial) this.addGlory(R.glory.roar);
       this.shake(0.8);
       this.cheer('roar', 'THE CROWD ROARS!', CFG.W / 2, 200, 'shout', '#f2d27a', 1300);
-    } else if (up) {
-      this.cheer('tier', 'CROWD ' + H.tiers[tier - 1] + '!  GOLD ' + times(this.hypeMult(tier)), CFG.W / 2, 116, 'word', '#f2d27a', 800);
     }
   }
 
@@ -666,7 +661,7 @@ class Play extends Phaser.Scene {
     const S = this.S, H = CFG.hype, HC = CFG.hero, m = this.rule();
     if (m.drain) {
       const near = Math.hypot(e.x - HC.x, e.y - HC.y) - e.r <= H.closeZone;
-      if (near) this.cheer('close', 'THEY LOVE IT!', CFG.W / 2, 84, 'say', '#c8e08a', 300);
+      if (near) this.fxClose();
       return e.boss || this.addHype(near ? m.closeHype : m.farHype);   // a boss pays through its HP
     }
     S.streak++;
@@ -677,7 +672,7 @@ class Play extends Phaser.Scene {
     if (Math.hypot(e.x - HC.x, e.y - HC.y) - e.r <= H.closeZone) {
       this.addHype(H.close);
       this.tip('close', 'Kills close to you\nexcite the crowd even more.');
-      this.cheer('close', 'CLOSE CALL!', CFG.W / 2, 84, 'say', '#f08a68', 300);
+      this.fxClose();
     }
   }
 
@@ -883,5 +878,5 @@ const NO_DRAW = {
   coin(x, y, amount) { this.S.gold += amount; },
   fxShot(t, n, land) { land(); },
 };
-for (const f of ['refresh', 'banner', 'defeat', 'cheer', 'number', 'dmgNumber', 'tip', 'shake', 'hitStop', 'saveGame', 'showAway',
-  'fxHit', 'fxKill', 'fxHurt', 'fxDeath', 'fxBite', 'fxShield', 'fxSign', 'fxPierce', 'fxAlly', 'fxGlory', 'fxBuy']) NO_DRAW[f] = () => {};
+for (const f of ['refresh', 'banner', 'defeat', 'cheer', 'dmgNumber', 'tip', 'shake', 'hitStop', 'saveGame', 'showAway',
+  'fxHit', 'fxKill', 'fxHurt', 'fxDeath', 'fxBite', 'fxShield', 'fxSign', 'fxPierce', 'fxAlly', 'fxGlory', 'fxBuy', 'fxImmune', 'fxHeart', 'fxClose']) NO_DRAW[f] = () => {};
