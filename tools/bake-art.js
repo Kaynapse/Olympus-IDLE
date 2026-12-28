@@ -123,6 +123,44 @@ const ICONS = {
 };
 for (const [k, draw] of Object.entries(ICONS)) for (let f = 0; f < 6; f++) { const p = new Px(24, 24); draw(p, f); add(`i_${k}_${f}`, p); }
 
+// pictures for the trials and the settings: 24 x 24, one frame
+const S = (r, x = 0, y = 0, m = 'linen', z = 4) => E(x, y, r, r, z, r, m), line = (pts, w, m) => pts.slice(1).map((q, i) => C(pts[i][0], pts[i][1], q[0], q[1], w, 4, w, m));
+const PICTURE = {
+  string: [...line([[-3, -9], [3, -5], [5, 0], [3, 5], [-3, 9]], 1.5, 'wood'), ...line([[-3, -9], [-4, -4], [-7, -1]], 0.6, 'linen'), ...line([[-3, 9], [-5, 5], [-3, 2]], 0.6, 'linen')],
+  giants: [C(-6, 8, 2, -1, 1.8, 3, 1.8, 'wood'), C(2, -1, 6, -6, 3.8, 3, 3.6, 'wood'), S(1.1, 2, -5, 'steel', 8), S(1.1, 7, -3, 'steel', 8), S(1.1, 7, -8, 'steel', 8)],
+  glass: [C(0, 3, 0, 5, 5, 2, 5, 'blue'), C(0, -6, 0, 0, 2.4, 3, 2.4, 'blue'), C(-3, -8, 3, -8, 1.3, 5, 1.3, 'blue'), S(1.2, -2, 2, 'linen', 8)],
+  stampede: [...line([[-8, -7], [-2, 0], [-8, 7]], 1.6, 'red'), ...line([[-1, -7], [5, 0], [-1, 7]], 1.6, 'red')],
+  silent: [E(0, 0, 7, 8.6, 1, 6, 'linen'), E(-3, -2, 1.3, 1.5, 9, 1, 'wood'), E(3, -2, 1.3, 1.5, 9, 1, 'wood'), C(-4, 4, 4, 4, 1.2, 8, 1.2, 'red')],
+  shields: [E(0, 0, 8.6, 8.6, 1, 4, 'gold'), E(0, 0, 6.6, 6.6, 4, 3, 'red'), S(2.4, 0, 0, 'gold', 7)],
+  gear: [...Array.from({ length: 8 }, (_, i) => C(0, 0, Math.sin(i * PI / 4) * 8.4, Math.cos(i * PI / 4) * 8.4, 1.6, 2, 1.6, 'steel')), E(0, 0, 6.2, 6.2, 2, 4, 'steel'), S(2.4, 0, 0, 'wood', 7)],
+  music: [...line([[-3, 6], [-3, -7], [6, -9], [6, 4]], 1.2, 'gold'), E(-5.4, 6.4, 3, 2.4, 3, 2, 'gold'), E(3.6, 4.4, 3, 2.4, 3, 2, 'gold')],
+  sfx: [C(-7, 4, 0, 1, 1.4, 3, 1.4, 'gold'), C(0, 1, 4, -1.4, 2.4, 3, 2.4, 'gold'), C(4, -1.4, 6, -2.6, 4.4, 3, 4, 'gold'), E(7, -3.2, 2, 3, 8, 1, 'wood')],
+  shake: [C(-4, 0, 4, 0, 5, 2, 4, 'stone'), ...line([[-1, -6], [1, -2], [-2, 1], [1, 6]], 0.7, 'wood')],
+  flash: [star(10, 8, 0.6, 0, 3, 'gold'), S(3.4, 0, 0, 'linen', 5)],
+  buzz: [C(0, -6, 0, 6, 3.6, 2, 3, 'steel'), C(-1.6, -4, -1.6, 2, 1.6, 6, 1, 'blue'), C(1.6, -4, 1.6, 2, 1.6, 6, 1, 'blue'), C(-7.4, -3, -7.4, 3, 0.8, 3, 1, 'gold'), C(7.4, -3, 7.4, 3, 0.8, 3, 1, 'gold')],
+  full: [[-1, -1], [1, -1], [-1, 1], [1, 1]].flatMap(([a, b]) => line([[a * 3, b * 8], [a * 8, b * 8], [a * 8, b * 3]], 1.3, 'linen')),
+  hits: [...line([[-7, -4], [-4, -7], [-4, 6]], 1.3, 'gold'), ...line([[1, -5], [4, -7], [6, -4], [1, 6], [7, 6]], 1.3, 'gold')],
+  stats: [C(-6, 7, -6, 2, 1.8, 3, 1.6, 'red'), C(0, 7, 0, -3, 1.8, 3, 1.6, 'gold'), C(6, 7, 6, -7, 1.8, 3, 1.6, 'blue')],
+  speed: [...line([[-8, -6], [-2, 0], [-8, 6]], 1.4, 'gold'), ...line([[0, -6], [6, 0], [0, 6]], 1.4, 'gold')],
+  jump: [C(-5, 9, -5, -8, 1.1, 3, 1.1, 'wood'), C(-2, -6, 5, -5, 2.4, 3, 1.6, 'red'), C(-2, -3, 4, -3, 2, 3, 1.6, 'red')],
+  away: [C(-5, -8, 5, -8, 1.2, 6, 1, 'wood'), C(-5, 8, 5, 8, 1.2, 6, 1, 'wood'), E(0, -4, 4, 3.6, 2, 3, 'linen'), E(0, 4, 4, 3.6, 2, 3, 'gold')],
+  erase: [E(0, -2, 7, 6.4, 1, 5, 'linen'), C(-2, 5, 2, 5, 2.6, 2, 2, 'linen'), E(-3, -1, 1.8, 2, 9, 1, 'wood'), E(3, -1, 1.8, 2, 9, 1, 'wood')],
+};
+for (const [k, parts] of Object.entries(PICTURE)) { const p = new Px(24, 24); fig(p, parts, 11, 11, 0, 1, { r: 12, shadow: 0 }); add('i_' + k, p); }
+
+// ---------- the imperial scroll: a rolled end (stretched sideways), the open sheet, the wax seal, the red "something new" dot ----------
+for (const [name, h] of [['roll', 22], ['rod', 14]]) {
+  const p = new Px(24, h), tone = ['#8f7044', '#c4a870', '#e0cb98', '#f4e8c4', '#f4e8c4', '#ecdcae', '#e0cb98', '#d2b884', '#bc9c64', '#96784a'];
+  const k0 = (h >> 1) - 3; p.rect(0, k0, 24, 6, OUT); p.rect(1, k0 + 1, 22, 4, '#a06e22'); p.rect(1, k0 + 1, 22, 2, '#f2d27a');   // the gold knobs of the stick
+  p.rect(3, 0, 18, h, OUT);
+  for (let y = 1; y < h - 1; y++) for (let x = 4; x < 20; x++) p.set(x, y, tone[clamp(Math.floor((y - 1) / (h - 2) * 10) - (x === 5 || x === 18 ? 1 : 0), 0, 9)]);
+  add(name, p);
+}
+{ const p = new Px(12, 14); p.rect(0, 0, 12, 14, OUT); p.rect(1, 0, 10, 14, '#d2b884'); p.rect(2, 0, 8, 14, '#f0e2ba'); add('b_sheet', p); }
+{ const p = new Px(18, 18); for (let y = 0; y < 18; y++) for (let x = 0; x < 18; x++) { const a = x - 8.5, b = y - 8.5, d = Math.hypot(a, b), r = 7.7 + 0.8 * Math.sin(Math.atan2(b, a) * 5 + 1); if (d > r) continue; p.set(x, y, d > r - 1.1 ? OUT : d > 5.6 ? (a + b < 0 ? '#d06c4a' : '#852d24') : d > 4.6 ? '#6a201a' : '#ac4430'); }
+  p.map(['..k..', '.kkk.', 'k.k.k', '..k..', '.kkk.'], 6, 6, { k: '#6a201a' }); add('seal', p); }
+{ const p = new Px(8, 8); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const d = Math.hypot(x - 3.5, y - 3.5); if (d < 4) p.set(x, y, d > 2.9 ? OUT : x + y < 6 ? '#ff8a6a' : '#e03c28'); } add('dot', p); }
+
 // ---------- small signs ----------
 const G = { g: '#d09c38', G: '#f2d27a', y: '#a06e22', w: '#dcd6c6', s: '#a8a49c', S: '#78767a', b: '#7c5636', r: '#ac4430', R: '#852d24', p: '#d06c4a', u: '#3d6aa8', U: '#6c9ccc', k: OUT, l: '#ece2c4', n: '#66783a', N: '#94a45a' };
 const SIGN = {

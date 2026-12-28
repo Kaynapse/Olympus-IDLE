@@ -48,6 +48,28 @@ def cheer(seconds=1.3, people=46):
     return out * np.clip((seconds - t) / 0.15, 0, 1)
 
 
-for name, sound in {'cheer': cheer()}.items():
-    sf.write(os.path.join(OUT, name + '.ogg'), (sound / np.abs(sound).max() * 0.7).astype(np.float32), RATE, format='OGG', subtype='VORBIS')
+def unroll(seconds=0.3):
+    """Paper sliding open: soft noise that gets brighter, with small crackles."""
+    n = int(seconds * RATE)
+    t = np.arange(n) / n
+    low, high = (shape(rng.normal(size=n), lambda f, m=m: bump(f, m, m * 0.5)) for m in (1500, 3600))
+    out = low / np.abs(low).max() * (1 - t) + high / np.abs(high).max() * t
+    crackle = np.zeros(n)
+    for i in rng.integers(0, n - 200, 26):
+        crackle[i:i + 200] += rng.uniform(0.2, 0.7) * rng.normal(size=200) * np.exp(-np.arange(200) / 30)
+    return (out + 0.5 * shape(crackle, lambda f: bump(f, 3000, 2200))) * np.sin(np.pi * t ** 0.6) ** 1.2
+
+
+def thump(seconds=0.2):
+    """The roll closing: a low knock with a little paper on top."""
+    n = int(seconds * RATE)
+    t = np.arange(n) / RATE
+    knock = np.sin(2 * np.pi * np.cumsum(90 + 90 * np.exp(-t / 0.02)) / RATE) * np.exp(-t / 0.04)
+    paper = shape(rng.normal(size=n), lambda f: bump(f, 1100, 700))
+    out = knock + 0.25 * paper / np.abs(paper).max() * np.exp(-t / 0.018)
+    return out * np.clip(t / 0.002, 0, 1) * np.clip((seconds - t) / 0.03, 0, 1)
+
+
+for name, (sound, peak) in {'cheer': (cheer(), 0.7), 'unroll': (unroll(), 0.3), 'thump': (thump(), 0.45)}.items():
+    sf.write(os.path.join(OUT, name + '.ogg'), (sound / np.abs(sound).max() * peak).astype(np.float32), RATE, format='OGG', subtype='VORBIS')
     print(name, round(len(sound) / RATE, 2), 's')
