@@ -1,7 +1,8 @@
 // THE PICTURE. Draws what the rules in game.js do, and turns taps into purchases. Art comes from art.js (made by tools/bake-art.js).
 // One art pixel is two game px. The arena is drawn in arena px, the same the rules use; AY is where it starts on the screen.
 const W = CFG.W, HC = CFG.hero, AH = CFG.arena.h, AY = 84;
-const HP_Y = AY + AH, HP_H = 12, INFO_Y = HP_Y + HP_H + 2, TAB_Y = INFO_Y + 38, LIST_Y = TAB_Y + 48, LIST_X = 26, LIST_W = 488, PITCH = 64, NAME_Y = 20, VAL_Y = 43, PROG_X = 186, CROWD_Y = 40, CROWD_H = 40, CROWD_W = W - 122, BUY_W = 170, BUY_H = 44, BUY_X = LIST_W - BUY_W - 6;   // every buy button has the same size
+const HP_Y = AY + AH, HP_H = 12, INFO_Y = HP_Y + HP_H + 2, SCROLL_Y = INFO_Y + 36, LIST_Y = SCROLL_Y + 48, LIST_X = 26, LIST_W = 488, PROG_X = 186, CROWD_Y = 40, CROWD_H = 40, CROWD_W = W - 122, BUY_W = 170, BUY_H = 44, BUY_X = LIST_W - BUY_W - 6;   // every buy button has the same size
+const PITCH = 60, ICON_X = 38, TEXT_X = 74, NAME_Y = 20, VAL_Y = 41;   // one row, the same in every list: picture, two lines, button
 const INK = '#2b1d1a', CREAM = '#f4ecd4', GOLD = '#f2d27a', DIM = '#4e3426', MUTED = '#6a5442', LIME = '#c8e08a', GLORY = '#cfa35c';
 // K = screen pixels per game px. The canvas has the screen's real resolution and the camera zooms by K, so everything else still counts in game px
 let K = 1;
@@ -9,15 +10,18 @@ let K = 1;
 const TYPE = {
   currency: ['bold', 30],     // gold, glory
   header:   ['title', 28],    // STAGE N, window titles
-  title:    ['title', 21],    // row titles, tabs
+  title:    ['title', 21],    // row titles, the scroll
+  titleS:   ['title', 18],    // one step smaller, for text that doesn't fit
   body:     ['semi', 19],     // buttons, prices, sentences
   small:    ['medium', 17],   // levels, stat lines
+  tiny:     ['medium', 15],   // one step smaller
   bonus:    ['bold', 26],     // the crowd's gold multiplier
   bar:      ['semi', 17, 1.5],   // labels on moving bars
   // over the arena: damage numbers, then words
   hit: ['bold', 20, 2], crit: ['bold', 27, 2], huge: ['bold', 34, 2.5],
   word: ['title', 26, 2], shout: ['title', 34, 2.5], boss: ['title', 42, 3],
 };
+const SMALLER = { title: 'titleS', body: 'small', small: 'tiny' };
 const FACE = { title: [400, 'Marcellus', 'Marcellus-Regular'], medium: [500, 'Barlow Semi Condensed', 'BarlowSemiCondensed-Medium'], semi: [600, 'Barlow Semi Condensed', 'BarlowSemiCondensed-SemiBold'], bold: [700, 'Barlow Semi Condensed', 'BarlowSemiCondensed-Bold'] };
 // a font that fails to load falls back to the phone's own, so the game always starts
 const loadFaces = () => Promise.allSettled(Object.values(FACE).map(([weight, name, file]) => new FontFace(name, `url(fonts/${file}.ttf)`, { weight }).load().then((f) => document.fonts.add(f))));
@@ -106,6 +110,15 @@ const roman = (n) => [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']].reduc
 // normal capitals in lists
 const nice = (s) => s.toLowerCase().replace(/^\w/, (c) => c.toUpperCase()).replace(/\bhp\b/g, 'HP').replace(' mars', ' Mars');
 const RANK = ['defeat', 'boss', 'trial', 'trialWon', 'slain', 'roar', 'rome', 'unlock', 'joined', 'double'];   // announcements, most important first
+// THE SECTIONS of the panel, in the order of the scroll. A new one needs a line here and a list with the same id in buildPanel.
+// open = can you go there yet (at = the stage that opens it), news = is there something to do: that shows the red dot
+const SECTIONS = [
+  { id: 'hero', name: 'Hero', icon: 'i_dmg_0', about: 'Make your fighter stronger', news: (g) => UP.some((u) => g.canBuy(u.k)) },
+  { id: 'rome', name: 'Rome', icon: 'h_colosseum_3', about: 'Build the city with glory', at: R.openBoss, open: (g) => g.romeOpen(), news: (g) => BK.some((k) => g.canBuild(k)) },
+  { id: 'trials', name: 'Trials', icon: 'i_shields', about: 'Special fights, lasting rewards', at: CFG.trials.t.string.at, open: (g) => g.trialsOpen(), news: (g) => !g.S.trial && Object.entries(CFG.trials.t).some(([k, t]) => !g.won(k) && g.trueBest() > t.at) },
+  { id: 'settings', name: 'Settings', icon: 'i_gear', about: 'Sound, effects and testing' },
+];
+const isOpen = (g, s) => !s.open || s.open(g), hasNews = (g, s) => g.S.tab !== s.id && isOpen(g, s) && !!s.news?.(g);
 const TAU = Math.PI * 2, STEP = [0, 1, 0, 2];
 const turn = (k, a) => ((Math.round(a / TAU * ART.turns[k]) % ART.turns[k]) + ART.turns[k]) % ART.turns[k];
 const facing = (x, y, tx, ty) => Math.atan2(tx - x, -(ty - y));
@@ -133,6 +146,8 @@ Object.assign(Play.prototype, {
     parent?.add(n);
     return n;
   },
+  // a stretched picture whose ends keep their shape
+  nine(parent, x, y, w, h, frame) { const n = this.add.nineslice(x, y, 'art', frame, w / 2, h / 2, 6, 6).setOrigin(0).setScale(2); parent.add(n); return n; },
   // a button is a plate that sinks when pressed. on() says whether it can be used now
   button(parent, x, y, w, h, color, label, size, cb, o = {}) {
     const b = { parent, x, y, w, h, color, cb, on: () => true, size, ...o, img: this.plate(parent, x, y, w, h, color) };
@@ -179,7 +194,7 @@ Object.assign(Play.prototype, {
     window.addEventListener('pagehide', () => this.saveGame());
     let wait; window.addEventListener('resize', () => { clearTimeout(wait); wait = setTimeout(() => { if (fitH() !== CFG.H || Math.abs(fitK() - K) > 1e-3) this.relayout(); }, 150); });
     // the music loads after the game is up, and browsers allow sound only after a tap
-    this.load.audio('march', 'music/roman-march.ogg'); this.load.audio('cheer', 'sounds/cheer.ogg'); this.load.once('complete', () => this.playMusic()); this.load.start();
+    this.load.audio('march', 'music/roman-march.ogg'); for (const k of ['cheer', 'unroll', 'thump']) this.load.audio(k, `sounds/${k}.ogg`); this.load.once('complete', () => this.playMusic()); this.load.start();
     this.input.once('pointerup', () => { this.tapped = true; this.playMusic(); });
     const at = (p) => ({ id: p.id, x: p.x / K, y: p.y / K, wasCanceled: p.wasCanceled });   // fingers come in screen pixels
     this.input.on('pointerdown', (p) => this.touch(at(p)));
@@ -219,47 +234,46 @@ Object.assign(Play.prototype, {
     this.pic(null, 0, HP_Y, 'board').setOrigin(0).setDepth(0);
     this.lists = {};
     const list = (k, top, n, pitch = PITCH) => { const c = this.add.container(LIST_X, top).setDepth(2); return this.lists[k] = { c, top, pitch, h: n * pitch + 4, y: 0, rows: [] }; };
-    // every row: a picture, two or three lines, and one button. Tapping anywhere on the row presses its button
-    const row = (L, i, k, act) => {
-      const y = i * L.pitch, h = L.pitch, r = { k, y, h, L, act, bg: this.plate(L.c, 0, y, LIST_W, h, 'row') };
+    // THE ROW, the same in every list: a picture, title and level, one line of effect, one button. Tapping anywhere on it presses the button
+    const row = (L, i, k, icon, act, hold) => {
+      const y = i * L.pitch, h = L.pitch, r = { k, y, h, L, act, x0: ICON_X, bg: this.plate(L.c, 0, y, LIST_W, h, 'row') };
       r.flash = this.plate(L.c, 0, y, LIST_W, h, 'row_flash').setAlpha(0);
       r.shine = this.px(L.c, 0, y, 14, h - 2, 0xffffff, 0).setVisible(false);
+      r.icon = this.pic(L.c, ICON_X, y + 30, icon);
+      r.name = this.txt(L.c, TEXT_X, y + NAME_Y, '', 'title', INK); r.lv = this.txt(L.c, 0, y + NAME_Y + 1, '', 'small', MUTED); r.val = this.txt(L.c, TEXT_X, y + VAL_Y, '', 'small', MUTED);
+      r.btn = this.button(L.c, BUY_X, y + 9, BUY_W, BUY_H, 'gold', '', 'body', act, { list: L, row: r, hold });
+      r.cost = [0, 1].map(() => ({ s: this.pic(L.c, 0, 0, 's_coin').setVisible(false), t: this.txt(L.c, 0, 0, '', 'body', INK).setVisible(false) }));
+      r.btn.extra = r.cost.flatMap((c) => [c.s, c.t]);
       L.rows.push(r);
       return r;
     };
     const H = list('hero', LIST_Y, UP.length);
     UP.forEach((u, i) => {
-      const r = row(H, i, u.k, () => this.tapBuy(r)), y = r.y;
-      r.icon = this.pic(H.c, 34, y + 30, `i_${u.k}_0`); r.x0 = 34;
-      r.name = this.txt(H.c, 68, y + NAME_Y, nice(u.name), 'title', INK); r.lv = this.txt(H.c, 76 + r.name.width, y + NAME_Y + 1, '', 'small', MUTED); r.val = this.txt(H.c, 68, y + VAL_Y, '', 'small', MUTED);
-      r.btn = this.button(H.c, BUY_X, y + 9, BUY_W, BUY_H, 'gold', '', 'body', r.act, { list: H, row: r, hold: () => this.canBuy(u.k) });
-      this.costs(r, H.c, 1);
-      r.auto = this.button(H.c, BUY_X - 44, y + 13, 38, 36, 'gold', 'A', 'body', () => this.switchAuto(u.k), { list: H });
+      const r = row(H, i, u.k, `i_${u.k}_0`, () => this.tapBuy(r), () => this.canBuy(u.k));
+      r.auto = this.button(H.c, BUY_X - 44, r.y + 12, 38, 36, 'gold', 'A', 'body', () => this.switchAuto(u.k), { list: H });
       r.auto.show(false);
     });
-    const Rm = list('rome', LIST_Y + 30, BK.length);
-    BK.forEach((k, i) => {
-      const r = row(Rm, i, k, () => this.tapBuild(r)), y = r.y;
-      r.icon = this.pic(Rm.c, 36, y + 30, `h_${k}_0`); r.x0 = 36;
-      r.name = this.txt(Rm.c, 72, y + NAME_Y, nice(R.b[k].name), 'title', INK); r.lv = this.txt(Rm.c, 0, y + NAME_Y + 1, '', 'small', MUTED); r.val = this.txt(Rm.c, 72, y + VAL_Y, '', 'small', MUTED);
-      r.lv.x = 72 + r.name.width + 8;
-      r.btn = this.button(Rm.c, BUY_X, y + 9, BUY_W, BUY_H, 'gold', '', 'body', r.act, { list: Rm, row: r, hold: () => this.canBuild(k) });
-      this.costs(r, Rm.c, 2);
-    });
+    const Rm = list('rome', LIST_Y + 28, BK.length);
+    BK.forEach((k, i) => { const r = row(Rm, i, k, `h_${k}_0`, () => this.tapBuild(r), () => this.canBuild(k)); });
     const T = list('trials', LIST_Y, Object.keys(CFG.trials.t).length);
-    Object.entries(CFG.trials.t).forEach(([k, t], i) => {
-      const r = row(T, i, k, () => this.tapTrial(r.k)), y = r.y;   // which trial a row shows can change, see drawTrialList
-      r.name = this.txt(T.c, 14, y + NAME_Y, nice(t.name), 'title', INK); r.val = this.txt(T.c, 38, y + VAL_Y, '', 'small', MUTED); r.gift = this.pic(T.c, 23, y + VAL_Y + 1, 's_gift');
-      r.btn = this.button(T.c, BUY_X, y + 9, BUY_W, BUY_H, 'gold', '', 'body', r.act, { list: T, row: r });
-      r.sign = this.pic(T.c, BUY_X + BUY_W / 2, y + 30, 's_lock');
+    Object.keys(CFG.trials.t).forEach((k, i) => {
+      const r = row(T, i, k, 'i_' + k, () => this.tapTrial(r.k));   // which trial a row shows can change, see drawTrialList
+      r.sign = this.pic(T.c, BUY_X + BUY_W / 2, r.y + 29, 's_lock');
     });
+    const sets = this.settings(), O = list('settings', LIST_Y, sets.length);
+    sets.forEach((o, i) => { const r = row(O, i, o.k, 'i_' + (o.icon || o.k), () => { o.act(r); this.saveGame(); this.refresh(); }); r.o = o; });
     this.thumb = this.px(null, LIST_X + LIST_W + 1, LIST_Y, 4, 40, 0xd9a63e).setDepth(3);
 
-    // the header hides rows that scroll up
+    // Rome's first line, what it has in store, stays in place while the buildings scroll under it
+    this.resBox = this.add.container(0, 0).setDepth(3);
+    this.resBox.add(this.add.image(0, HP_Y, 'art', 'board').setScale(2).setOrigin(0).setCrop(0, (SCROLL_Y - HP_Y) / 2, 270, 37));
+    this.resLine = this.add.container(0, LIST_Y); this.resBox.add(this.resLine);
+    this.buildScroll(row);
+
+    // the header hides rows that scroll up, up to the middle of the rolled scroll
     const g = this.head = this.add.container(0, 0).setDepth(10);
-    this.headBoard = this.pic(g, 0, HP_Y, 'board').setOrigin(0);
+    this.headBoard = this.pic(g, 0, HP_Y, 'board').setOrigin(0).setCrop(0, 0, 270, (SCROLL_Y + 24 - HP_Y) / 2);
     this.gFly = this.add.container(0, 0); g.add(this.gFly); this.air = 0;   // rewards in flight: over the arena, but under every bar, tab and number of the panel
-    this.resLine = this.add.container(0, LIST_Y - 2); g.add(this.resLine);
     this.resTxt = Object.keys(RES).map((k, i) => { const x = LIST_X + 4 + i * 166; return { k, x: x + 10, sign: this.pic(this.resLine, x + 10, 12, 's_' + k), t: this.txt(this.resLine, x + 26, 12, '', 'body', CREAM), rate: this.txt(this.resLine, 0, 12, '', 'small', '#c8b594') }; });
     this.pillars = [0, W - 20].map((x) => {
       this.px(g, x ? x - 6 : x + 18, HP_Y + HP_H, 8, 700, 0x1a0e08, 0.3);
@@ -272,14 +286,49 @@ Object.assign(Play.prototype, {
     this.goldTxt = this.txt(g, LIST_X + 36, INFO_Y + 17, '', 'currency', GOLD);
     this.gloryTxt = this.txt(g, LIST_X + LIST_W - 2, INFO_Y + 17, '', 'currency', GLORY, 1);
     this.gloryPic = this.pic(g, 0, INFO_Y + 17, 's_laurel');
-    this.tabs = ['hero', 'rome', 'trials'].map((k, i) => {
-      const b = this.button(g, LIST_X + i * 146, TAB_Y, 140, 44, 'brown', '', 'title', () => this.openTab(k));
-      b.dot = this.pic(g, b.x + 127, TAB_Y + 14, 's_coin', 2).setVisible(false);
-      b.lock = this.pic(g, b.x + 24, TAB_Y + 19, 's_lock').setVisible(false);
-      return Object.assign(b, { k });
+    // the rolled scroll: the section you are in, and the seal that opens the rest
+    this.roll = this.nine(g, LIST_X - 6, SCROLL_Y, LIST_W + 12, 44, 'roll');
+    this.rollTxt = this.txt(g, W / 2, SCROLL_Y + 22, '', 'header', INK, 0.5);
+    this.seal = this.pic(g, LIST_X + LIST_W - 32, SCROLL_Y + 22, 'seal');
+    this.sealDot = this.pic(g, LIST_X + LIST_W - 16, SCROLL_Y + 10, 'dot').setVisible(false);
+    this.scrollBtn = { parent: g, x: LIST_X - 6, y: SCROLL_Y - 2, w: LIST_W + 12, h: 48, press: (d) => { this.seal.y = SCROLL_Y + (d ? 24 : 22); }, cb: () => this.openScroll(!this.scrollOpen) };
+  },
+
+  // THE SCROLL. It slides out from under its roll, over the list only; the fight goes on
+  buildScroll(row) {
+    const c = this.sheet = this.add.container(LIST_X, 0).setDepth(4).setVisible(false), h = this.sheetH = SECTIONS.length * PITCH + 8;
+    this.px(c, 0, h + 26, LIST_W, 8, 0x140a06, 0.4);
+    this.plate(c, 0, -20, LIST_W, h + 30, 'sheet');
+    const L = this.menu = { c, pitch: PITCH, rows: [] };
+    for (const [i, s] of SECTIONS.entries()) {
+      const r = row(L, i, s.id, s.icon, () => this.openTab(s.id));
+      r.btn.show(false); r.bg.setVisible(false);
+      r.dot = this.pic(c, LIST_W - 34, r.y + 30, 'dot'); r.lock = this.pic(c, LIST_W - 34, r.y + 30, 's_lock');
+      r.btn = { parent: c, press: (d) => { r.flash.setAlpha(d || s.id === this.S.tab ? 0.8 : 0); }, cb: r.act };
+      if (i) this.px(c, 14, r.y - 2, LIST_W - 28, 2, 0xc4a870);
+    }
+    this.nine(c, -6, h, LIST_W + 12, 28, 'rod');
+    this.outside = { press: () => {}, cb: () => this.openScroll(false) };
+    this.scrollOpen = false;
+  },
+  openScroll(open) {
+    if (this.scrollOpen === open) return;
+    this.scrollOpen = open; this.fling = 0;
+    const c = this.sheet, hidden = LIST_Y - this.sheetH - 40;
+    this.tweens.killTweensOf(c);
+    if (open) { if (!c.visible) c.y = hidden; c.setVisible(true); this.drawScroll(); this.sfx('unroll'); }
+    this.tweens.add({ targets: c, y: open ? LIST_Y - 2 : hidden, duration: (open ? 250 : 200) * SPEED, ease: open ? 'Cubic.easeOut' : 'Cubic.easeIn', onComplete: () => { if (!open) { c.setVisible(false); this.sfx('thump'); } } });
+  },
+  drawScroll() {
+    const now = SECTIONS.find((s) => s.id === this.S.tab), room = LIST_W - TEXT_X - 60;
+    this.rollTxt.setText(now.name.toUpperCase());
+    this.sealDot.setVisible(SECTIONS.some((s) => hasNews(this, s)));
+    if (!this.scrollOpen) return;
+    this.menu.rows.forEach((r, i) => {
+      const s = SECTIONS[i], open = isOpen(this, s);
+      this.label(r, s.name, '', open ? s.about : 'Opens after stage ' + s.at, room);
+      r.icon.setAlpha(open ? 1 : 0.45); r.lock.setVisible(!open); r.dot.setVisible(hasNews(this, s)); r.btn.press(false);
     });
-    const m = this.menuBtn = this.button(g, LIST_X + 438, TAB_Y, 50, 44, 'brown', '', 'title', () => this.openMenu());
-    m.extra = [10, 18, 26].map((d) => { const q = this.px(g, m.x + 14, TAB_Y + d, 22, 4, 0xf4ecd4); q.y0 = q.y; return q; });
   },
 
   buildTop() {
@@ -364,26 +413,27 @@ Object.assign(Play.prototype, {
     const top = this.modals.at(-1), L = this.lists[this.S.tab];
     const at = (b) => { const m = b.parent; return p.x >= m.x + b.x && p.x < m.x + b.x + b.w && p.y >= m.y + b.y && p.y < m.y + b.y + b.h; };
     if (top) return top.btns.find((b) => !b.hidden && at(b));
+    if (at(this.scrollBtn)) return this.scrollBtn;
+    if (this.scrollOpen) return (p.y >= LIST_Y && this.menu.rows.find((r) => at({ parent: this.sheet, x: 0, y: r.y, w: LIST_W, h: r.h }))?.btn) || this.outside;
     const free = this.btns.find((b) => !b.hidden && at(b));
     if (free) return free;
-    const h = this.tabs.concat(this.menuBtn || []).find(at);
-    if (h) return h;
     if (p.y < L.top) return null;
     for (const r of L.rows) { if (r.auto && !r.auto.hidden && at({ parent: L.c, x: r.auto.x - 8, y: r.y, w: r.auto.w + 12, h: r.h })) return r.auto; if (at({ parent: L.c, x: 0, y: r.y, w: LIST_W, h: r.h })) return r.btn; }
     return null;
   },
   touch(p) {
     if (this.finger) this.release({ id: this.finger.id });   // a second thumb: the first tap still counts
-    const L = this.lists[this.S.tab], gliding = Math.abs(this.fling || 0) > 1 && !this.modals.length && p.y > L.top;
+    const L = this.lists[this.S.tab], gliding = Math.abs(this.fling || 0) > 1 && !this.modals.length && !this.scrollOpen && p.y > L.top;
     const b = gliding ? null : this.hits(p);   // a tap on a gliding list only stops it
     this.fling = 0;
-    this.finger = { id: p.id, b, y: p.y, y0: p.y, x0: p.x, list: !this.modals.length && p.y > L.top ? L : null, at: performance.now() + 380, run: this.S.run, t: performance.now(), v: 0 };
+    this.finger = { id: p.id, b, y: p.y, y0: p.y, x0: p.x, list: !this.modals.length && !this.scrollOpen && p.y > LIST_Y ? L : null, at: performance.now() + 380, run: this.S.run, t: performance.now(), v: 0 };
     b?.press(true);
   },
   drag(p) {
     const f = this.finger;
     if (!f || p.id !== f.id) return;
     if (!f.moved && Math.abs(p.y - f.y0) > 10 && f.list && !f.held) { f.moved = true; f.b?.press(false); f.b = null; f.y = p.y; }
+    if (!f.moved && !f.held && f.list && Math.abs(p.x - f.x0) > 24 && Math.abs(p.x - f.x0) > 1.5 * Math.abs(p.y - f.y0)) { f.swipe = true; f.list = null; f.b?.press(false); f.b = null; }
     if (f.b && !f.held && (Math.abs(p.x - f.x0) > 60 || Math.abs(p.y - f.y0) > 40)) { f.b.press(false); f.b = null; }
     if (!f.moved) return;
     const now = performance.now(), dy = f.y - p.y;
@@ -396,6 +446,7 @@ Object.assign(Play.prototype, {
     if (p?.wasCanceled) p = null;   // the phone took the finger away
     this.finger = null;
     f.b?.press(false);
+    if (p && f.swipe && f.run === this.S.run && Math.abs(p.x - f.x0) > 60) return this.swipe(p.x < f.x0 ? 1 : -1);
     if (p && f.moved) this.fling = performance.now() - f.t < 80 ? f.v * 16 : 0;
     if (p && f.b && !f.held && !f.b.hidden && f.run === this.S.run) { this.buzz(8); f.b.cb(f.b); }
   },
@@ -418,10 +469,19 @@ Object.assign(Play.prototype, {
     }
   },
   openTab(k) {
-    const open = k === 'hero' || (k === 'rome' ? this.romeOpen() : this.trialsOpen());
-    if (!open) return this.note(k === 'rome' ? 'ROME opens after stage ' + R.openBoss : 'TRIALS open after stage ' + CFG.trials.t.string.at);
-    this.S.tab = k;
+    const s = SECTIONS.find((x) => x.id === k);
+    if (!isOpen(this, s)) return this.note(s.name.toUpperCase() + (s.name.endsWith('s') ? ' open' : ' opens') + ' after stage ' + s.at);
+    this.S.tab = k; this.fling = 0;
+    this.openScroll(false);
     this.refresh(); this.redraw();
+  },
+  // a finger across the list: the next open section on that side slides in
+  swipe(step) {
+    const i = SECTIONS.findIndex((s) => s.id === this.S.tab), side = step > 0 ? SECTIONS.slice(i + 1) : SECTIONS.slice(0, i).reverse(), s = side.find((x) => isOpen(this, x));
+    if (!s) return;
+    this.openTab(s.id);
+    const c = this.lists[s.id].c; this.tweens.killTweensOf(c); c.x = LIST_X + step * 80;
+    this.tweens.add({ targets: c, x: LIST_X, duration: 160 * SPEED, ease: 'Cubic.easeOut' });
   },
 
   // ---------- shop feedback ----------
@@ -690,7 +750,7 @@ Object.assign(Play.prototype, {
   // ---------- keeping the words up to date ----------
   refresh() { this.stale = true; },
   redraw() {
-    const S = this.S, m = this.rule(), hero = S.tab === 'hero', auto = S.trial ? [] : this.automated();
+    const S = this.S, m = this.rule(), auto = S.trial ? [] : this.automated();
     this.stale = false;
     if (this.runWas !== S.run) { this.runWas = S.run; this.armed = null; }
     this.floor.setTint(m.tint || 0xffffff);
@@ -701,16 +761,9 @@ Object.assign(Play.prototype, {
     this.gloryPic.x = LIST_X + LIST_W - 2 - this.gloryTxt.width - 18;
     if (auto.length) this.tip('autoA', 'A buys for you. Gold is on, tap it to switch it off.');
     if (UP.some((u) => this.canBuy(u.k))) this.tip('buy', 'Tap an upgrade to buy it.\nHold it to keep buying.');
-    const anyBuy = UP.some((u) => this.canBuy(u.k)), anyBuild = BK.some((k) => this.canBuild(k)), anyTrial = !S.trial && Object.entries(CFG.trials.t).some(([k, t]) => !this.won(k) && this.trueBest() > t.at);
-    for (const b of this.tabs) {
-      const on = b.k === S.tab, open = b.k === 'hero' || (b.k === 'rome' ? this.romeOpen() : this.trialsOpen());
-      b.set(on ? 'gold' : open ? 'brown' : 'grey', b.k.toUpperCase());
-      b.lock.setVisible(!open); b.t.x = b.x + b.w / 2 + (open ? 0 : 14);
-      b.dot.setVisible(!on && open && (b.k === 'hero' ? anyBuy : b.k === 'rome' ? anyBuild : anyTrial));
-    }
-    this.resLine.setVisible(S.tab === 'rome');
-    this.headBoard.setCrop(0, 0, 270, (this.lists[S.tab].top - HP_Y) / 2 - 2);
-    if (hero) this.drawHeroList(auto); else if (S.tab === 'rome') this.drawRomeList(); else this.drawTrialList();
+    this.drawScroll();
+    this.resBox.setVisible(S.tab === 'rome');
+    ({ hero: () => this.drawHeroList(auto), rome: () => this.drawRomeList(), trials: () => this.drawTrialList(), settings: () => this.drawSettings() })[S.tab]();
     this.scrollBy(0);
   },
   // a row that you can suddenly afford gets one glint
@@ -720,15 +773,26 @@ Object.assign(Play.prototype, {
     r.bg.wear(ok ? 'b_row' : 'b_row_off');
     for (const t of [r.lv, r.val]) t?.setColor(ok ? MUTED : DIM);   // darker on the darker plate, so it stays readable
   },
-  fit(t, s, room) { t.setText(s); if (t.width > room) t.setText(s.replace(' > ', '>')); return t; },
-  // costs on a buy button: icon and number, next to each other in the middle of it
-  costs(r, parent, n) {
-    r.cost = Array.from({ length: n }, () => ({ s: this.pic(parent, 0, 0, 's_coin').setVisible(false), t: this.txt(parent, 0, 0, '', 'body', INK).setVisible(false) }));
-    r.btn.extra = r.cost.flatMap((c) => [c.s, c.t]);
+  // text never wraps: if it doesn't fit it gets one step smaller, then it ends in dots
+  fit(t, s, room) {
+    if (t.want === s && t.room === room && t.fitK === K) return;
+    t.want = s; t.room = room; t.fitK = K; t.size0 ||= t.type0;
+    t.face(t.size0).setText(s);
+    if (t.width > room && SMALLER[t.size0]) t.face(SMALLER[t.size0]);
+    while (t.width > room && s) t.setText((s = s.slice(0, -1).trimEnd()) + '...');
   },
+  // the two lines of a row
+  label(r, name, lv, val, room = BUY_X - TEXT_X - 8) {
+    r.lv.setText(lv);
+    this.fit(r.name, name, room - (lv ? r.lv.width + 8 : 0)); r.lv.x = TEXT_X + r.name.width + 8;
+    this.fit(r.val, val, room);
+  },
+  // costs on a buy button: icon and number, next to each other in the middle of it
   price(r, parts) {
     const b = r.btn, two = parts.length > 1, gap = two ? 10 : 0, pad = two ? 3 : 5;
-    r.cost.forEach((c, i) => { const q = parts[i]; c.s.setVisible(!!q); c.t.setVisible(!!q); if (q) { c.s.setFrame('s_' + q[0]); c.t.setText(q[1]).setColor(q[2]); c.w = c.s.displayWidth + pad + c.t.width; } });
+    r.cost.forEach((c, i) => { const q = parts[i]; c.s.setVisible(!!q); c.t.setVisible(!!q); if (q) { c.s.setFrame('s_' + q[0]); c.t.setColor(q[2]); } });
+    const room = (b.w - 12 - gap * (parts.length - 1)) / parts.length;
+    r.cost.forEach((c, i) => { if (parts[i]) { this.fit(c.t, parts[i][1], room - c.s.displayWidth - pad); c.w = c.s.displayWidth + pad + c.t.width; } });
     let x = b.x + b.w / 2 - (r.cost.reduce((a, c, i) => a + (parts[i] ? c.w : 0), 0) + gap * (parts.length - 1)) / 2;
     r.cost.forEach((c, i) => {
       if (!parts[i]) return;
@@ -741,8 +805,7 @@ Object.assign(Play.prototype, {
     for (const r of this.lists.hero.rows) {
       const u = UP_BY[r.k], l = S.lv[r.k], cm = this.metaMul(r.k), cur = u.val(l) * cm, next = u.val(l + 1) * cm, maxed = next === cur, ok = this.canBuy(r.k), a = auto.includes(r.k);
       this.afford(r, ok);
-      r.lv.setText('Lv ' + l);
-      this.fit(r.val, maxed ? u.show(cur) : u.show(cur) + ' > ' + u.show(next), (a ? r.auto.x : BUY_X) - 74);
+      this.label(r, nice(u.name), 'Lv ' + l, maxed ? u.show(cur) : u.show(cur) + ' > ' + u.show(next), (a ? r.auto.x : BUY_X) - TEXT_X - 8);
       if (this.banned(r.k)) r.btn.set('grey', this.shopClosed() ? 'CLOSED' : 'SEALED', '#ffd0b0');
       else r.btn.set(ok ? 'gold' : maxed ? 'grey' : 'dim', maxed ? 'MAX' : '', ok ? INK : CREAM);
       this.price(r, maxed || this.banned(r.k) ? [] : [['coin', fmt(this.cost(r.k), true), ok ? INK : CREAM]]);
@@ -769,8 +832,7 @@ Object.assign(Play.prototype, {
       const k = r.k, l = S.b[k], need = this.gloryNeed(k), locked = S.glory < need, can = this.canBuild(k), costs = this.bCost(k);
       this.afford(r, can);
       r.icon.setFrame(`h_${k}_${this.houseLook(k)}`).setAlpha(l ? 1 : 0.45);
-      r.lv.setText(l ? 'Lv ' + l : 'NEW');
-      this.fit(r.val, this.effect(k), r.btn.x - 78);
+      this.label(r, nice(R.b[k].name), l ? 'Lv ' + l : 'New', this.effect(k));
       r.btn.set(can ? 'gold' : 'dim', '');
       this.price(r, locked ? [['laurel', fmt(need, true), '#ecc994']] : costs.map(([q, n]) => [q, fmt(n, true), can ? INK : S.res[q] >= n ? '#f4ecd4' : '#ffc8a0']));
     }
@@ -779,15 +841,14 @@ Object.assign(Play.prototype, {
     const S = this.S, best = this.trueBest(), rows = this.lists.trials.rows;
     // the running trial and the ones you can start come first, then the locked ones, then the won ones
     const rank = (k) => this.won(k) ? 3 : best <= CFG.trials.t[k].at ? 2 : S.trial === k ? 0 : 1;
-    Object.keys(CFG.trials.t).sort((a, b) => rank(a) - rank(b)).forEach((k, i) => { const r = rows[i]; if (r.k !== k) { r.k = k; r.ok = undefined; r.name.setText(nice(CFG.trials.t[k].name)); } });
+    Object.keys(CFG.trials.t).sort((a, b) => rank(a) - rank(b)).forEach((k, i) => { const r = rows[i]; if (r.k !== k) { r.k = k; r.ok = undefined; r.icon.setFrame('i_' + k); } });
     for (const r of rows) {
       const t = CFG.trials.t[r.k], won = this.won(r.k), here = S.trial === r.k, locked = !won && best <= t.at, ready = !won && !locked && !S.trial, armed = this.armed === r.k;
       this.afford(r, ready || here);
-      r.val.setText(locked ? 'Unlocks after stage ' + t.at : t.win).x = locked ? 14 : 38;
-      r.gift.setVisible(!locked);
+      this.label(r, nice(t.name), '', locked ? 'Opens after stage ' + t.at : t.win);
       r.sign.setVisible(won || locked).setFrame(won ? 's_laurel' : 's_lock');
       r.btn.show(!won && !locked);
-      for (const q of [r.bg, r.gift]) q.setAlpha(won || locked ? 0.86 : 1);   // dimmed, but the words stay readable
+      for (const q of [r.bg, r.icon]) q.setAlpha(won || locked ? q === r.icon ? 0.6 : 0.86 : 1);   // dimmed, but the words stay readable
       r.btn.set(here ? 'red' : ready ? 'gold' : 'grey', armed ? 'SURE?' : here ? 'GIVE UP' : ready ? 'START' : 'BUSY', ready ? INK : CREAM);
     }
   },
@@ -825,30 +886,27 @@ Object.assign(Play.prototype, {
     this.paused = true;
     return m;
   },
-  openMenu() {
-    if (this.paused) return;
-    const S = this.S, O = S.opt, m = this.modal(480, 758, 'MENU');
-    m.button(W / 2, 68, 420, 62, 'gold', 'Back to the game', () => { m.close(); this.saveGame(); });
-    const names = { music: () => 'Music: ' + (O.music ? 'on' : 'off'), sfx: () => 'Sounds: ' + (O.sfx > 0.9 ? 'full' : O.sfx ? 'low' : 'off'), shake: () => 'Shake: ' + (O.shake > 0.9 ? 'full' : O.shake ? 'low' : 'off'), flash: () => 'Flashes: ' + (O.flash ? 'full' : 'soft'), buzz: () => 'Vibration: ' + (O.buzz ? 'on' : 'off'), hits: () => 'Damage numbers: ' + ['off', 'few', 'all'][O.hits] };
-    const opt = (k, x, y, w, next) => { const b = m.button(x, y, w, 56, 'brown', names[k](), () => { O[k] = next(); b.set('brown', names[k]()); if (k === 'shake') this.shake(0.7); if (k === 'buzz') this.buzz(40); if (k === 'music') this.playMusic(); if (k === 'sfx') this.sfx('cheer'); }); };
-    opt('music', 162, 146, 204, () => (O.music ? 0 : 1)); opt('sfx', 378, 146, 204, () => (O.sfx > 0.9 ? 0.4 : O.sfx ? 0 : 1));
-    opt('shake', 162, 210, 204, () => (O.shake > 0.9 ? 0.4 : O.shake ? 0 : 1)); opt('flash', 378, 210, 204, () => (O.flash ? 0 : 1));
-    if (navigator.vibrate) opt('buzz', 162, 274, 204, () => (O.buzz ? 0 : 1));
-    if (document.documentElement.requestFullscreen) m.button(378, 274, 204, 56, 'brown', 'Full screen', () => { m.close(); if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); });
-    opt('hits', W / 2, 338, 420, () => (O.hits + 2) % 3);
-    m.text(W / 2, 424, 'Testing', 'small', '#c9a88c');
-    const stats = () => 'Stats: ' + (S.stats ? 'on' : 'off'), speed = () => 'Speed x' + SPEED;
-    const a = m.button(162, 446, 204, 56, 'brown', stats(), () => { S.stats = !S.stats; a.set('brown', stats()); }), b = m.button(378, 446, 204, 56, 'brown', speed(), () => { SPEED = SPEED < 3 ? 3 : SPEED < 10 ? 10 : 1; this.tweens.timeScale = SPEED; b.set('brown', speed()); });
-    m.button(W / 2, 512, 420, 56, 'brown', 'Jump to a stage', () => this.openJumps());
-    m.button(W / 2, 578, 420, 56, 'brown', 'Pretend I was away 8 hours', () => { m.close(); this.lastSeen = Date.now() - 28800e3; this.applyAway(); });
-    if (JUMP) return m.button(W / 2, 676, 420, 56, 'brown', 'Back to my save', () => { location.search = ''; });
+  // the rows of the last section. text = what the button says, act = what a tap does
+  settings() {
+    const S = this.S, O = S.opt, onOff = (v) => (v ? 'On' : 'Off'), level = (v) => (v > 0.9 ? 'Full' : v ? 'Low' : 'Off'), lower = (v) => (v > 0.9 ? 0.4 : v ? 0 : 1);
     let armed = false;   // two taps, so a stray thumb can't erase progress
-    const e = m.button(W / 2, 676, 420, 56, 'red', 'Erase my save', () => {
-      if (armed) return wipe();
-      armed = true; e.set('gold', 'Sure? Tap again to erase');
-      this.time.delayedCall(2500, () => { armed = false; if (e.t.active) e.set('red', 'Erase my save'); });
-    });
+    return [
+      { k: 'music', name: 'Music', about: 'The march of the arena', text: () => onOff(O.music), act: () => { O.music = O.music ? 0 : 1; this.playMusic(); } },
+      { k: 'sfx', name: 'Sounds', about: 'Crowd and scroll', text: () => level(O.sfx), act: () => { O.sfx = lower(O.sfx); this.sfx('cheer'); } },
+      { k: 'shake', name: 'Shake', about: 'How hard big hits shake', text: () => level(O.shake), act: () => { O.shake = lower(O.shake); this.shake(0.7); } },
+      { k: 'flash', name: 'Flashes', about: 'Bright flashes on hits', text: () => (O.flash ? 'Full' : 'Soft'), act: () => { O.flash = O.flash ? 0 : 1; } },
+      navigator.vibrate && { k: 'buzz', name: 'Vibration', about: 'The phone buzzes on taps', text: () => onOff(O.buzz), act: () => { O.buzz = O.buzz ? 0 : 1; this.buzz(40); } },
+      { k: 'hits', name: 'Damage numbers', about: 'Few: big moments only', text: () => ['Off', 'Few', 'All'][O.hits], act: () => { O.hits = (O.hits + 2) % 3; } },
+      document.documentElement.requestFullscreen && { k: 'full', name: 'Full screen', about: 'Hide the browser bars', text: () => onOff(document.fullscreenElement), act: () => { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).then(() => this.refresh(), () => {}); } },
+      { k: 'stats', name: 'Stats', about: 'Test: arena numbers', text: () => onOff(S.stats), act: () => { S.stats = !S.stats; } },
+      { k: 'speed', name: 'Speed', about: 'Test: faster game', text: () => 'x' + SPEED, act: () => { SPEED = SPEED < 3 ? 3 : SPEED < 10 ? 10 : 1; this.tweens.timeScale = SPEED; } },
+      { k: 'jump', name: 'Jump to a stage', about: 'Test: your save is kept', text: () => 'Choose', act: () => this.openJumps() },
+      { k: 'away', name: 'Time away', about: 'Test: pretend 8 hours', text: () => 'Try', act: () => { this.lastSeen = Date.now() - 28800e3; this.applyAway(); } },
+      JUMP ? { k: 'back', icon: 'erase', name: 'Leave the test', about: 'Back to your own save', text: () => 'Leave', act: () => { location.search = ''; } }
+        : { k: 'erase', name: 'Erase my save', about: 'Starts the game from zero', red: true, text: () => (armed ? 'Sure?' : 'Erase'), act: () => { if (armed) return wipe(); armed = true; this.time.delayedCall(2500, () => { armed = false; this.refresh(); }); } },
+    ].filter(Boolean);
   },
+  drawSettings() { for (const r of this.lists.settings.rows) { this.label(r, r.o.name, '', r.o.about); r.btn.set(r.o.red ? 'red' : 'brown', r.o.text()); } },
   // test saves; the real save is never touched
   openJumps() {
     const m = this.modal(500, 640, 'JUMP TO A STAGE'), go = (k) => () => { location.search = '?jump=' + k; };
@@ -866,7 +924,7 @@ Object.assign(Play.prototype, {
     for (const k of got) { const t = m.text(W / 2 + 16, y, '+' + fmt(Math.floor(gain[k])) + ' ' + RES[k].name, 'currency', RES[k].color); this.pic(m.c, W / 2 - t.width / 2 - 10, m.y + y, 's_' + k, 3); from[k] = m.y + y; y += 48; }
     if (push) { m.text(W / 2, y, 'Hero at stage ' + this.S.stage + (push.up ? ' (new best ' + this.S.best + ')' : '') + '\n+' + fmt(push.gold) + ' gold', 'body', GOLD); y += 60; }
     m.text(W / 2, y, n ? 'Enough for ' + n + (n > 1 ? ' upgrades!' : ' upgrade!') : 'Saving up for the next upgrade', 'body', LIME);
-    m.button(W / 2, y + 22, 300, 72, 'gold', 'COLLECT', () => { m.close(); this.S.tab = 'rome'; this.payout(gain, from); });
+    m.button(W / 2, y + 22, 300, 72, 'gold', 'COLLECT', () => { m.close(); this.openTab('rome'); this.lists.rome.y = 0; this.payout(gain, from); });
   },
   // The loot is already saved. This only shows it landing, then the crowd greets you with a free ROAR.
   payout(gain, from) {
@@ -1114,7 +1172,7 @@ Object.assign(Play.prototype, {
     });
     for (const r of this.lists.hero.rows) if (r.play !== undefined) { r.play += rdt * 20; const f = Math.floor(r.play); if (f >= 6) { r.play = undefined; r.icon.setFrame(`i_${r.k}_0`); } else r.icon.setFrame(`i_${r.k}_${f}`); }
     for (const r of this.lists[this.S.tab].rows) if (r.no > 0) { r.no -= rdt; const o = r.no > 0 ? Math.round(Math.sin(r.no * 70) * r.no * 26) : 0; r.btn.img.x = r.btn.x + o; r.btn.t.x = r.btn.x + r.btn.w / 2 + o; }
-    for (const b of this.tabs) if (b.dot.visible) b.dot.y = TAB_Y + 14 - Math.round(Math.abs(Math.sin(this.clock * 3)) * 2);
+    if (this.sealDot.visible) this.sealDot.y = SCROLL_Y + 10 - Math.round(Math.abs(Math.sin(this.clock * 3))) * 2;
   },
 
   update(_time, delta) {

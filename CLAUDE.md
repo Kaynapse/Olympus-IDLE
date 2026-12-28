@@ -33,6 +33,7 @@ Game development should always check if using game-dev skills would help the com
 - The boss bar is quieter than STAGE.
 
 ### Bottom panel
+- Sections come from one list, `SECTIONS` in `view.js`, shown in the imperial scroll. Settings is always the last one. A new section is one line there plus its rows.
 - One row component for every list: icon box fully inside the row; line 1 = title with "Lv N" next to it, line 2 = effect in muted text; a fixed buy button.
 - Rows are about 11% of the width tall, text block about 50% of the row height, centred.
 - Every buy button is one fixed size in every section; its content never changes its size. Costs always show their resource icon, several costs side by side.
