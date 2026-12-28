@@ -1,8 +1,8 @@
 # Olympus Idle
 
-Idle arena defence prototype ("Rome 4"). Plain JavaScript and Phaser 4.3.0 from a CDN, with no build step.
+Idle arena defence prototype ("Rome 4"). Plain JavaScript and Phaser 4.3.0 (`lib/`, MIT license), with no build step.
 
-**Run it:** open `index.html` in a browser (needs internet for Phaser). To play on a phone on the same Wi-Fi, run `python -m http.server 8765` here and open `http://<computer's IP>:8765`.
+**Run it:** open `index.html` in a browser; it works without internet. To play on a phone on the same Wi-Fi, run `python -m http.server 8765` here and open `http://<computer's IP>:8765`.
 
 - `game.js`: the rules, without any drawing. All tuning numbers are in `CFG` at the top.
 - `view.js`: everything you see and tap: arena, lists, windows, effects.
