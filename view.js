@@ -66,6 +66,9 @@ const nice = (s) => s.toLowerCase().replace(/^\w/, (c) => c.toUpperCase()).repla
 const TAU = Math.PI * 2, STEP = [0, 1, 0, 2];
 const turn = (k, a) => ((Math.round(a / TAU * ART.turns[k]) % ART.turns[k]) + ART.turns[k]) % ART.turns[k];
 const facing = (x, y, tx, ty) => Math.atan2(tx - x, -(ty - y));
+// K = screen pixels per game px. The canvas has the screen's real resolution and the camera zooms by K, so everything else still counts in game px
+let K = 1;
+const fitK = () => { const r = document.getElementById('game').getBoundingClientRect(); return Math.min((r.width || W) / W, (r.height || CFG.H) / CFG.H) * (window.devicePixelRatio || 1); };
 const fitH = () => { const g = document.getElementById('game'), w = g.clientWidth || 540, h = g.clientHeight || 1170; return w > h * 0.72 ? 1170 : clamp(Math.round(270 * h / w) * 2, 1060, 1300); };
 
 // how the stands behave: which share of them bobs, claps and waves, and how fast. Silent, then one line per crowd tier, then the full ROAR
@@ -134,14 +137,15 @@ Object.assign(Play.prototype, {
     this.time.addEvent({ delay: CFG.save.everyS * 1000, loop: true, callback: () => this.saveGame() });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.saveGame(); else this.applyAway(); this.playMusic(); });
     window.addEventListener('pagehide', () => this.saveGame());
-    window.addEventListener('resize', () => { if (fitH() !== CFG.H) this.relayout(); });
+    let wait; window.addEventListener('resize', () => { clearTimeout(wait); wait = setTimeout(() => { if (fitH() !== CFG.H || Math.abs(fitK() - K) > 1e-3) this.relayout(); }, 150); });
     // the music loads after the game is up, and browsers allow sound only after a tap
     this.load.audio('march', 'music/roman-march.ogg'); this.load.once('complete', () => this.playMusic()); this.load.start();
     this.input.once('pointerup', () => { this.tapped = true; this.playMusic(); });
-    this.input.on('pointerdown', (p) => this.touch(p));
-    this.input.on('pointermove', (p) => this.drag(p));
-    this.input.on('pointerup', (p) => this.release(p));
-    this.input.on('pointerupoutside', (p) => this.release(p));
+    const at = (p) => ({ id: p.id, x: p.x / K, y: p.y / K, wasCanceled: p.wasCanceled });   // fingers come in screen pixels
+    this.input.on('pointerdown', (p) => this.touch(at(p)));
+    this.input.on('pointermove', (p) => this.drag(at(p)));
+    this.input.on('pointerup', (p) => this.release(at(p)));
+    this.input.on('pointerupoutside', (p) => this.release(at(p)));
     this.input.on('gameout', () => this.release(null));
     this.input.on('wheel', (p, o, dx, dy) => { if (!this.modals.length) { this.fling = 0; this.scrollBy(dy); } });
   },
@@ -155,8 +159,9 @@ Object.assign(Play.prototype, {
 
   // only the list below the arena grows and shrinks with the screen
   relayout() {
-    CFG.H = fitH();
-    this.scale.setGameSize(W, CFG.H);
+    CFG.H = fitH(); K = fitK();
+    this.scale.zoom = 1 / (window.devicePixelRatio || 1); this.scale.resize(Math.round(W * K), Math.round(CFG.H * K));
+    this.cameras.main.setOrigin(0).setZoom(K);
     for (const p of this.pillars) p.foot.y = CFG.H - 28;
     this.scrollBy(0);
   },
@@ -1095,7 +1100,7 @@ Object.assign(Play.prototype, {
 const SHEET = new Image();
 let GAME;
 SHEET.onload = () => {
-  CFG.H = fitH();
-  GAME = new Phaser.Game({ type: Phaser.AUTO, parent: 'game', width: W, height: CFG.H, backgroundColor: '#2b1d1a', pixelArt: true, roundPixels: true, input: { activePointers: 2 }, audio: { disableWebAudio: location.protocol === 'file:' }, scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH }, scene: [Play] });
+  CFG.H = fitH(); K = fitK();
+  GAME = new Phaser.Game({ type: Phaser.AUTO, parent: 'game', width: Math.round(W * K), height: Math.round(CFG.H * K), backgroundColor: '#2b1d1a', pixelArt: true, roundPixels: true, input: { activePointers: 2 }, audio: { disableWebAudio: location.protocol === 'file:' }, scale: { mode: Phaser.Scale.NONE, zoom: 1 / (window.devicePixelRatio || 1), autoCenter: Phaser.Scale.CENTER_BOTH }, scene: [Play] });
 };
 SHEET.src = ART.img;
